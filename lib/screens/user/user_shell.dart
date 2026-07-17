@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +19,8 @@ class UserShell extends StatefulWidget {
 }
 
 class _UserShellState extends State<UserShell> {
+  DateTime? _lastBackPress;
+
   int _currentIndex(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     if (location.startsWith('/home')) return 0;
@@ -96,56 +99,100 @@ class _UserShellState extends State<UserShell> {
   Widget build(BuildContext context) {
     final index = _currentIndex(context);
 
-    return Scaffold(
-      body: widget.child,
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          border: Border(top: BorderSide(color: AppColors.divider, width: 1)),
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavItem(
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'Home',
-                  isActive: index == 0,
-                  onTap: () => context.go('/home'),
-                ),
-                _NavItem(
-                  icon: Icons.receipt_long_outlined,
-                  activeIcon: Icons.receipt_long,
-                  label: 'Track',
-                  isActive: index == 1,
-                  onTap: () => context.go('/track'),
-                ),
-                _NavItem(
-                  icon: Icons.add_circle_outline,
-                  activeIcon: Icons.add_circle,
-                  label: 'Report',
-                  isActive: index == 2,
-                  onTap: () => context.go('/report'),
-                  isAccent: true,
-                ),
-                _NavItem(
-                  icon: Icons.psychology_outlined,
-                  activeIcon: Icons.psychology,
-                  label: 'Rehab',
-                  isActive: index == 3,
-                  onTap: () => context.go('/rehab/chat'),
-                ),
-                _NavItem(
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'Profile',
-                  isActive: index == 4,
-                  onTap: () => context.go('/profile'),
-                ),
-              ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        final now = DateTime.now();
+        if (_lastBackPress != null &&
+            now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+        } else {
+          _lastBackPress = now;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('are you sure want to exit ??'),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: AppColors.surfaceContainerHighest,
+            ),
+          );
+        }
+      },
+      child: Scaffold(
+        body: widget.child,
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surfaceContainerLowest,
+            border: Border(top: BorderSide(color: AppColors.divider, width: 1)),
+          ),
+          child: SafeArea(
+            child: SizedBox(
+              height: 64,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _NavItem(
+                    icon: Icons.dashboard_outlined,
+                    activeIcon: Icons.dashboard,
+                    label: 'Home',
+                    isActive: index == 0,
+                    onTap: () => context.go('/home'),
+                  ),
+                  _NavItem(
+                    icon: Icons.receipt_long_outlined,
+                    activeIcon: Icons.receipt_long,
+                    label: 'Track',
+                    isActive: index == 1,
+                    onTap: () => context.go('/track'),
+                  ),
+
+                  // ─── Large Center Report Button ───
+                  GestureDetector(
+                    onTap: () => context.go('/report'),
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [AppColors.secondary, Color(0xFFFF6B35)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.secondary.withValues(alpha: 0.45),
+                            blurRadius: 16,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        index == 2 ? Icons.edit_note : Icons.add,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+                    ),
+                  ),
+
+                  _NavItem(
+                    icon: Icons.psychology_outlined,
+                    activeIcon: Icons.psychology,
+                    label: 'Rehab',
+                    isActive: index == 3,
+                    onTap: () => context.go('/rehab/chat'),
+                  ),
+                  _NavItem(
+                    icon: Icons.person_outline,
+                    activeIcon: Icons.person,
+                    label: 'Profile',
+                    isActive: index == 4,
+                    onTap: () => context.go('/profile'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -160,15 +207,12 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool isActive;
   final VoidCallback onTap;
-  final bool isAccent;
-
   const _NavItem({
     required this.icon,
     required this.activeIcon,
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.isAccent = false,
   });
 
   @override

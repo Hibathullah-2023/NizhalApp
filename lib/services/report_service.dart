@@ -237,34 +237,47 @@ class ReportService {
 
   // ─── Read Reports ───
 
-  /// Stream all reports (for admin) with real-time updates
+  /// Stream all reports (for admin) with real-time updates.
+  /// Filters are applied locally to avoid Firestore composite index requirements.
   Stream<List<ReportModel>> allReportsStream({
     String? statusFilter,
     String? categoryFilter,
     String? priorityFilter,
     String? districtFilter,
   }) {
-    Query query = _firestore
+    return _firestore
         .collection(AppConstants.reportsCollection)
-        .orderBy('createdAt', descending: true);
-
-    if (statusFilter != null) {
-      query = query.where('status', isEqualTo: statusFilter);
-    }
-    if (categoryFilter != null) {
-      query = query.where('category', isEqualTo: categoryFilter);
-    }
-    if (priorityFilter != null) {
-      query = query.where('priority', isEqualTo: priorityFilter);
-    }
-    if (districtFilter != null) {
-      query = query.where('district', isEqualTo: districtFilter);
-    }
-
-    return query.snapshots().map(
-      (snapshot) =>
-          snapshot.docs.map((doc) => ReportModel.fromFirestore(doc)).toList(),
-    );
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+          try {
+            return snapshot.docs
+                .map((doc) => ReportModel.fromFirestore(doc))
+                .where((r) {
+                  if (statusFilter != null && r.status != statusFilter) {
+                    return false;
+                  }
+                  if (categoryFilter != null && r.category != categoryFilter) {
+                    return false;
+                  }
+                  if (priorityFilter != null && r.priority != priorityFilter) {
+                    return false;
+                  }
+                  if (districtFilter != null && r.district != districtFilter) {
+                    return false;
+                  }
+                  return true;
+                })
+                .toList();
+          } catch (e) {
+            debugPrint('Error parsing reports stream: $e');
+            return <ReportModel>[];
+          }
+        })
+        .handleError((error) {
+          debugPrint('Firestore reports stream error: $error');
+          return <ReportModel>[];
+        });
   }
 
   /// Stream reports assigned to a specific authority
@@ -280,22 +293,6 @@ class ReportService {
           list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           return list;
         });
-  }
-
-  /// Stream reports submitted by a specific user (via identity sub-collection)
-  Stream<List<ReportModel>> userReportsStream(String userUid) {
-    // We need to query reports where the identity sub-doc matches this user
-    // Since Firestore doesn't support collection group queries on sub-collections
-    // easily, we'll store a list of report IDs on the user document
-    return _firestore
-        .collection(AppConstants.reportsCollection)
-        .where('anonymousId', isEqualTo: '') // This won't work directly
-        .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
-              .map((doc) => ReportModel.fromFirestore(doc))
-              .toList(),
-        );
   }
 
   /// Get reports by user - using a separate user_reports collection

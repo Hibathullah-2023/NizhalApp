@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +19,8 @@ class AdminShell extends StatefulWidget {
 }
 
 class _AdminShellState extends State<AdminShell> {
+  DateTime? _lastBackPress;
+
   int _currentIndex(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     if (location == '/admin/cases') return 1;
@@ -95,48 +98,69 @@ class _AdminShellState extends State<AdminShell> {
   Widget build(BuildContext context) {
     final index = _currentIndex(context);
 
-    return Scaffold(
-      body: widget.child,
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          border: Border(top: BorderSide(color: AppColors.divider)),
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavItem(
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'Dashboard',
-                  isActive: index == 0,
-                  onTap: () => context.go('/admin'),
-                ),
-                _NavItem(
-                  icon: Icons.assignment_outlined,
-                  activeIcon: Icons.assignment,
-                  label: 'Cases',
-                  isActive: index == 1,
-                  onTap: () => context.go('/admin/cases'),
-                ),
-                _NavItem(
-                  icon: Icons.badge_outlined,
-                  activeIcon: Icons.badge,
-                  label: 'Authorities',
-                  isActive: index == 2,
-                  onTap: () => context.go('/admin/authorities'),
-                ),
-                _NavItem(
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'Profile',
-                  isActive: index == 3,
-                  onTap: () => context.go('/admin/profile'),
-                ),
-              ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        final now = DateTime.now();
+        if (_lastBackPress != null &&
+            now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+        } else {
+          _lastBackPress = now;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('are you sure want to exit ??'),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: AppColors.surfaceContainerHighest,
+            ),
+          );
+        }
+      },
+      child: Scaffold(
+        body: widget.child,
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surfaceContainerLowest,
+            border: Border(top: BorderSide(color: AppColors.divider)),
+          ),
+          child: SafeArea(
+            child: SizedBox(
+              height: 64,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _NavItem(
+                    icon: Icons.dashboard_outlined,
+                    activeIcon: Icons.dashboard,
+                    label: 'Dashboard',
+                    isActive: index == 0,
+                    onTap: () => context.go('/admin'),
+                  ),
+                  _NavItem(
+                    icon: Icons.assignment_outlined,
+                    activeIcon: Icons.assignment,
+                    label: 'Cases',
+                    isActive: index == 1,
+                    onTap: () => context.go('/admin/cases'),
+                  ),
+                  _NavItem(
+                    icon: Icons.badge_outlined,
+                    activeIcon: Icons.badge,
+                    label: 'Authorities',
+                    isActive: index == 2,
+                    onTap: () => context.go('/admin/authorities'),
+                  ),
+                  _NavItem(
+                    icon: Icons.person_outline,
+                    activeIcon: Icons.person,
+                    label: 'Profile',
+                    isActive: index == 3,
+                    onTap: () => context.go('/admin/profile'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
