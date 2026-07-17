@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -81,11 +82,22 @@ class _KeralaMapScreenState extends State<KeralaMapScreen> {
         final List<Marker> markers = [];
 
         for (final report in reports) {
+          LatLng? latLng;
           if (report.location != null) {
-            final latLng = LatLng(
+            latLng = LatLng(
               report.location!.latitude,
               report.location!.longitude,
             );
+          } else if (report.district != null &&
+              KeralaLocations.districtCenters.containsKey(report.district)) {
+            final center = KeralaLocations.districtCenters[report.district]!;
+            final random = Random(report.reportId.hashCode);
+            final latOffset = (random.nextDouble() - 0.5) * 0.04;
+            final lngOffset = (random.nextDouble() - 0.5) * 0.04;
+            latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
+          }
+
+          if (latLng != null) {
             final heatColor = _priorityColor(report.priority);
 
             // Heat Map Overlay: Transparent circle outer glow and core

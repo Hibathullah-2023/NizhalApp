@@ -102,9 +102,9 @@ class ReportRepositoryImpl implements ReportRepository {
       'createdAt': report.createdAt.millisecondsSinceEpoch,
     };
 
-    if (photoUrl != null) {
+    if (photoUrl != null && !photoUrl.startsWith('data:')) {
       rtdbData['photoUrl'] = photoUrl;
-    } else if (mediaUrls.isNotEmpty) {
+    } else if (mediaUrls.isNotEmpty && !mediaUrls.first.startsWith('data:')) {
       rtdbData['photoUrl'] = mediaUrls.first;
     }
 

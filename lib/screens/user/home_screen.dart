@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -110,14 +112,18 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (permission == LocationPermission.whileInUse ||
           permission == LocationPermission.always) {
-        final position =
-            await Geolocator.getLastKnownPosition() ??
-            await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.low,
-                timeLimit: Duration(seconds: 10),
-              ),
-            );
+        Position? position;
+        if (!kIsWeb) {
+          try {
+            position = await Geolocator.getLastKnownPosition();
+          } catch (_) {}
+        }
+        position ??= await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
         List<Placemark> placemarks = [];
         try {
           placemarks = await placemarkFromCoordinates(
@@ -196,11 +202,22 @@ class _HomeScreenState extends State<HomeScreen> {
         final List<Marker> markers = [];
 
         for (final report in reports) {
+          LatLng? latLng;
           if (report.location != null) {
-            final latLng = LatLng(
+            latLng = LatLng(
               report.location!.latitude,
               report.location!.longitude,
             );
+          } else if (report.district != null &&
+              KeralaLocations.districtCenters.containsKey(report.district)) {
+            final center = KeralaLocations.districtCenters[report.district]!;
+            final random = Random(report.reportId.hashCode);
+            final latOffset = (random.nextDouble() - 0.5) * 0.04;
+            final lngOffset = (random.nextDouble() - 0.5) * 0.04;
+            latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
+          }
+
+          if (latLng != null) {
             final heatColor = _priorityColor(report.priority);
 
             // Heat Map Overlay: Transparent circle outer glow and core
@@ -532,6 +549,56 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('notifications')
+                .snapshots(),
+            builder: (context, snapshot) {
+              final uid = authService.currentUser?.uid;
+              final unreadCount = (snapshot.data?.docs ?? []).where((doc) {
+                final data = doc.data() as Map<String, dynamic>;
+                return data['target'] == uid && data['isRead'] == false;
+              }).length;
+
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  IconButton(
+                    icon: const Icon(
+                      Icons.notifications,
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                    onPressed: () => context.push('/notifications'),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: AppColors.error,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 14,
+                          minHeight: 14,
+                        ),
+                        child: Text(
+                          '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.logout, color: AppColors.onSurfaceVariant),
             onPressed: () async {

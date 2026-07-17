@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 
 /// Login screen with email/password authentication.
 class LoginScreen extends StatefulWidget {
@@ -63,6 +64,13 @@ class _LoginScreenState extends State<LoginScreen>
       );
 
       if (!mounted) return;
+
+      // Initialize FCM notification service in background
+      try {
+        NotificationService().initialize(user.uid, user.role);
+      } catch (e) {
+        debugPrint('FCM initialization error in login: $e');
+      }
 
       // Route based on role
       switch (user.role) {

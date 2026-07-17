@@ -1,12 +1,110 @@
+import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../constants/app_constants.dart';
+import '../constants/app_colors.dart';
 
-/// Service to handle Firebase Cloud Messaging (FCM) push notifications.
+/// Service to handle Firebase Cloud Messaging (FCM) push notifications and
+/// real-time in-app notification popups.
 class NotificationService {
   final FirebaseMessaging _fcm = FirebaseMessaging.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  static StreamSubscription? _notifSubscription;
+  static DateTime? _appStartupTime;
+
+  /// Start a global real-time notification listener for showing foreground popups.
+  static void startGlobalListener(BuildContext context, String userUid) {
+    _appStartupTime ??= DateTime.now();
+    _notifSubscription?.cancel();
+    _notifSubscription = FirebaseFirestore.instance
+        .collection('notifications')
+        .where('timestamp', isGreaterThan: Timestamp.fromDate(_appStartupTime!))
+        .snapshots()
+        .listen((snapshot) {
+          for (final change in snapshot.docChanges) {
+            if (change.type == DocumentChangeType.added) {
+              final data = change.doc.data();
+              if (data == null) continue;
+              final timestamp = data['timestamp'] as Timestamp?;
+              if (timestamp == null) {
+                continue; // Skip local draft writes before sync
+              }
+
+              final target = data['target'];
+              // Skip if target is someone else, or if the notification is sent by the current user
+              if (target == 'all' || target == userUid) {
+                final senderId = data['senderId'];
+                if (senderId == userUid) continue; // Don't notify the sender
+
+                final title = data['title'] ?? 'New Alert';
+                final body = data['body'] ?? '';
+                if (context.mounted) {
+                  _showPopup(context, title, body);
+                }
+              }
+            }
+          }
+        });
+  }
+
+  /// Stop the global notification listener.
+  static void stopGlobalListener() {
+    _notifSubscription?.cancel();
+    _notifSubscription = null;
+  }
+
+  static void _showPopup(BuildContext context, String title, String body) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        title: Row(
+          children: [
+            const Icon(Icons.notifications_active, color: AppColors.secondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          body,
+          style: const TextStyle(
+            color: AppColors.onSurfaceVariant,
+            fontSize: 14,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Dismiss'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.push('/notifications');
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.secondary,
+              foregroundColor: AppColors.onSecondary,
+            ),
+            child: const Text('View Center'),
+          ),
+        ],
+      ),
+    );
+  }
 
   /// Initialize FCM, request permissions, and set up message handlers.
   Future<void> initialize(String userUid, String role) async {
@@ -38,7 +136,6 @@ class NotificationService {
         if (kDebugMode) {
           print('Received foreground message: ${message.notification?.title}');
         }
-        // Custom local notification display can be added here if needed
       });
 
       // 6. Handle notification click when app is in background but opened
@@ -46,7 +143,6 @@ class NotificationService {
         if (kDebugMode) {
           print('Notification clicked: ${message.data}');
         }
-        // Route navigation based on data can be performed here
       });
     }
   }
@@ -69,11 +165,7 @@ class NotificationService {
   }
 
   /// Subscribe user to topics based on role.
-  /// Admin -> 'admins' topic
-  /// Authority -> 'authorities' topic
-  /// Everyone -> 'all_users' topic
   Future<void> _subscribeToRoleTopics(String role) async {
-    // Unsubscribe from other topics first to clean up
     try {
       await _fcm.unsubscribeFromTopic('admins');
       await _fcm.unsubscribeFromTopic('authorities');

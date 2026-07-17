@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -12,10 +11,10 @@ import 'package:geocoding/geocoding.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
 import '../../constants/kerala_locations.dart';
+import '../../core/image_utils.dart';
 import '../../services/image_analyzer_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
-import '../../services/report_image_storage_service.dart';
 
 /// Multi-step incident report form.
 /// Steps: Description → Category → Photos → Location → Review → Submit
@@ -129,19 +128,28 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final position = await Geolocator.getCurrentPosition(
+      Position? position;
+      if (!kIsWeb) {
+        try {
+          position = await Geolocator.getLastKnownPosition();
+        } catch (e) {
+          debugPrint('getLastKnownPosition not supported: $e');
+        }
+      }
+      position ??= await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
+          accuracy: LocationAccuracy.medium,
           timeLimit: Duration(seconds: 10),
         ),
       );
 
+      final pos = position;
       List<Placemark> placemarks = [];
       if (!kIsWeb) {
         try {
           placemarks = await placemarkFromCoordinates(
-            position.latitude,
-            position.longitude,
+            pos.latitude,
+            pos.longitude,
           );
         } catch (geocodingError) {
           debugPrint(
@@ -179,14 +187,14 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       detectedCity ??= _selectedCity ?? 'Detected Location';
       if (address.isEmpty) {
         address =
-            'GPS: ${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}';
+            'GPS: ${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
       }
 
       setState(() {
         _selectedDistrict = detectedDistrict;
         _selectedCity = detectedCity;
         _addressController.text = address;
-        _gpsCoordinates = GeoPoint(position.latitude, position.longitude);
+        _gpsCoordinates = GeoPoint(pos.latitude, pos.longitude);
       });
 
       if (mounted) {
@@ -195,7 +203,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
             content: Text(
               'Location detected: $detectedCity, $detectedDistrict',
             ),
-            backgroundColor: AppColors.secondary,
+            backgroundColor: Colors.green,
           ),
         );
       }
@@ -273,7 +281,16 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
 
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: AppColors.errorContainer),
+      SnackBar(
+        content: Text(
+          msg,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        backgroundColor: AppColors.error,
+      ),
     );
   }
 
@@ -286,9 +303,9 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     try {
       if (source == ImageSource.gallery) {
         final images = await _imagePicker.pickMultiImage(
-          maxWidth: 1920,
-          maxHeight: 1920,
-          imageQuality: 80,
+          maxWidth: 800,
+          maxHeight: 800,
+          imageQuality: 60,
         );
         final remaining = AppConstants.maxPhotosPerReport - _photos.length;
         setState(() {
@@ -297,9 +314,9 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       } else {
         final image = await _imagePicker.pickImage(
           source: source,
-          maxWidth: 1920,
-          maxHeight: 1920,
-          imageQuality: 80,
+          maxWidth: 800,
+          maxHeight: 800,
+          imageQuality: 60,
         );
         if (image != null) {
           setState(() => _photos.add(image));
@@ -334,72 +351,18 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
 
       final reportId = reportService.generateReportId();
       final mediaUrls = <String>[];
-      bool uploadFailed = false;
       Map<String, dynamic>? photoAnalysis;
 
+      // Convert photos to base64 data URIs (stored directly in Firestore,
+      // no Firebase Storage upload needed — avoids CORS issues on web).
       if (_photos.isNotEmpty) {
         photoAnalysis = ImageAnalyzerService.analyzeImage(_photos.first);
-        final imageStorageService = ReportImageStorageService();
-        try {
-          for (int i = 0; i < _photos.length; i++) {
-            final photo = _photos[i];
-            final bytes = await photo.readAsBytes();
-
-            // Use the service with built-in retry logic (3 retries, exponential backoff)
-            final url = await imageStorageService
-                .uploadWithRetry(
-                  reportId: reportId,
-                  imageBytes: bytes,
-                  fileName: photo.name.isNotEmpty ? photo.name : 'photo_$i.jpg',
-                )
-                .timeout(const Duration(seconds: 120));
-
-            mediaUrls.add(url);
-          }
-        } on TimeoutException {
-          uploadFailed = true;
-          debugPrint('Upload timed out after 120 seconds');
-        } catch (uploadError) {
-          uploadFailed = true;
-          debugPrint('Upload error caught: $uploadError');
+        for (int i = 0; i < _photos.length; i++) {
+          final photo = _photos[i];
+          final bytes = await photo.readAsBytes();
+          final dataUri = ImageUtils.bytesToDataUri(Uint8List.fromList(bytes));
+          mediaUrls.add(dataUri);
         }
-      }
-
-      if (uploadFailed) {
-        setState(() => _isSubmitting = false);
-        if (!mounted) return;
-        final proceedWithoutPhotos = await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) {
-            return AlertDialog(
-              title: const Text('⚠️ Evidence Upload Blocked'),
-              content: const Text(
-                'Nizhal encountered a Firebase Storage upload failure (this is common on local web development due to CORS preflight policies or network timeouts).\n\n'
-                'Would you like to submit the report text and location details without the attached photos/evidence?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel / Try Again'),
-                ),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.secondary,
-                    foregroundColor: AppColors.onSecondary,
-                  ),
-                  child: const Text('Submit Without Photos'),
-                ),
-              ],
-            );
-          },
-        );
-
-        if (proceedWithoutPhotos != true) {
-          return;
-        }
-        setState(() => _isSubmitting = true);
       }
 
       final report = await reportService.submitReport(
@@ -435,10 +398,6 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         _submittedReportId = report.reportId;
         _currentStep = _totalSteps; // Show success
       });
-    } on TimeoutException catch (_) {
-      _showError(
-        'Upload timed out. Please check your network connection and try again.',
-      );
     } catch (e) {
       _showError('Failed to submit report: $e');
     } finally {
@@ -487,19 +446,32 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
               ],
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                ),
-                child: const Text(
-                  'I Confirm — Submit',
-                  style: TextStyle(color: Colors.white),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.error,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: const Text(
+                        'Confirm',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -585,7 +557,6 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   ),
                 if (_currentStep > 0) const SizedBox(width: 12),
                 Expanded(
-                  flex: 2,
                   child: ElevatedButton(
                     onPressed: _isSubmitting
                         ? null
@@ -593,9 +564,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                               ? _submitReport
                               : _nextStep),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _currentStep == _totalSteps - 1
-                          ? AppColors.tertiary
-                          : AppColors.secondary,
+                      backgroundColor: AppColors.secondary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -1112,11 +1081,11 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                 height: 80,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.secondary.withValues(alpha: 0.15),
+                  color: Colors.green.withValues(alpha: 0.15),
                 ),
                 child: const Icon(
                   Icons.check_circle,
-                  color: AppColors.secondary,
+                  color: Colors.green,
                   size: 48,
                 ),
               ),

@@ -122,6 +122,16 @@ class AuthService {
       throw Exception('Login failed. Please try again.');
     }
 
+    if (!user.emailVerified && !kDebugMode) {
+      try {
+        await user.sendEmailVerification();
+      } catch (_) {}
+      await _auth.signOut();
+      throw Exception(
+        'Please verify your email address before logging in. A new verification link has been sent to $email.',
+      );
+    }
+
     // Fetch user document
     final doc = await _firestore
         .collection(AppConstants.usersCollection)

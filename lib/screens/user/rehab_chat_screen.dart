@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,14 +21,14 @@ class RehabChatScreen extends StatefulWidget {
 
 class _RehabChatScreenState extends State<RehabChatScreen> {
   String? _detectedDistrict;
-  final GeminiChatService _geminiService = GeminiChatService();
+  late GeminiChatService _geminiService;
   bool _isAiTyping = false;
 
   @override
   void initState() {
     super.initState();
+    _geminiService = context.read<GeminiChatService>();
     _detectCurrentDistrict();
-    _geminiService.initialize();
   }
 
   Future<void> _detectCurrentDistrict() async {
@@ -38,14 +39,18 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
       }
       if (permission == LocationPermission.whileInUse ||
           permission == LocationPermission.always) {
-        final position =
-            await Geolocator.getLastKnownPosition() ??
-            await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(
-                accuracy: LocationAccuracy.low,
-                timeLimit: Duration(seconds: 10),
-              ),
-            );
+        Position? position;
+        if (!kIsWeb) {
+          try {
+            position = await Geolocator.getLastKnownPosition();
+          } catch (_) {}
+        }
+        position ??= await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
         List<Placemark> placemarks = [];
         try {
           placemarks = await placemarkFromCoordinates(
@@ -220,7 +225,6 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
   void dispose() {
     _messageController.dispose();
     _scrollController.dispose();
-    _geminiService.dispose();
     super.dispose();
   }
 

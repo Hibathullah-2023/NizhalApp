@@ -63,7 +63,11 @@ class GeminiChatService {
   /// (e.g., Firebase Remote Config, environment variable, or server-side proxy).
   ///
   /// Get your API key from: https://aistudio.google.com/apikey
-  final _apiKey = dotenv.env['GEMINI_API_KEY']!;
+
+  String? _apiKey;
+  GeminiChatService() {
+    initialize();
+  }
 
   /// System instruction that fine-tunes Gemini's behavior for rehabilitation support.
   /// This acts as the "personality" and knowledge base for the chatbot.
@@ -119,8 +123,8 @@ TOPICS YOU MUST DECLINE:
   /// Initialize the Gemini model and start a chat session.
   Future<void> initialize() async {
     if (_isInitialized) return;
-
-    if (_apiKey == 'YOUR_GEMINI_API_KEY' || _apiKey.isEmpty) {
+    _apiKey = dotenv.env['GEMINI_API_KEY'];
+    if (_apiKey == null || _apiKey!.isEmpty) {
       _initError = 'Gemini API key not configured. Using offline mode.';
       debugPrint(_initError);
       return;
@@ -128,8 +132,8 @@ TOPICS YOU MUST DECLINE:
 
     try {
       _model = GenerativeModel(
-        model: 'gemini-2.0-flash', // Use 'gemini-1.5-pro' for better quality
-        apiKey: _apiKey,
+        model: 'gemini-flash-lite-latest',
+        apiKey: _apiKey!,
         systemInstruction: Content.system(_systemInstruction),
         generationConfig: GenerationConfig(
           temperature: 0.7,

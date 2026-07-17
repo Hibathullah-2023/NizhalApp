@@ -23,6 +23,7 @@ import '../screens/authority/authority_dashboard_screen.dart';
 import '../screens/authority/authority_case_detail_screen.dart';
 
 import '../screens/shared/kerala_map_screen.dart';
+import '../screens/shared/notifications_screen.dart';
 import '../screens/user/rehab_chat_screen.dart';
 import '../screens/user/rehab_centres_screen.dart';
 
@@ -75,6 +76,10 @@ class AppRouter {
         GoRoute(
           path: '/map',
           builder: (context, state) => const KeralaMapScreen(),
+        ),
+        GoRoute(
+          path: '/notifications',
+          builder: (context, state) => const NotificationsScreen(),
         ),
 
         // ─── End User Shell ───

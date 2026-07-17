@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+/// Utility helpers for working with report images.
+///
+/// Supports both legacy Firebase Storage URLs (https://...) and
+/// new base64 data URIs (data:image/jpeg;base64,...).
+class ImageUtils {
+  ImageUtils._();
+
+  /// Check whether [url] is a base64 data URI.
+  static bool isDataUri(String url) => url.startsWith('data:');
+
+  /// Decode a `data:image/...;base64,...` URI into raw bytes.
+  static Uint8List dataUriToBytes(String dataUri) {
+    // Format: data:image/jpeg;base64,/9j/4AAQ...
+    final commaIndex = dataUri.indexOf(',');
+    if (commaIndex == -1) {
+      throw ArgumentError('Invalid data URI: missing comma separator');
+    }
+    return base64Decode(dataUri.substring(commaIndex + 1));
+  }
+
+  /// Encode raw image bytes into a data URI string.
+  static String bytesToDataUri(Uint8List bytes, {String mimeType = 'image/jpeg'}) {
+    return 'data:$mimeType;base64,${base64Encode(bytes)}';
+  }
+
+  /// Build an [Image] widget that automatically handles both data URIs and
+  /// network URLs, with standard loading/error placeholders.
+  static Widget buildReportImage(
+    String url, {
+    BoxFit fit = BoxFit.cover,
+    double? width,
+    double? height,
+  }) {
+    if (isDataUri(url)) {
+      try {
+        final bytes = dataUriToBytes(url);
+        return Image.memory(
+          bytes,
+          fit: fit,
+          width: width,
+          height: height,
+          errorBuilder: (context, error, stackTrace) {
+            return const Center(
+              child: Icon(Icons.broken_image, color: Colors.grey),
+            );
+          },
+        );
+      } catch (_) {
+        return const Center(
+          child: Icon(Icons.broken_image, color: Colors.grey),
+        );
+      }
+    }
+
+    // Legacy Firebase Storage URL
+    return Image.network(
+      url,
+      fit: fit,
+      width: width,
+      height: height,
+      errorBuilder: (context, error, stackTrace) {
+        return const Center(
+          child: Icon(Icons.broken_image, color: Colors.grey),
+        );
+      },
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return const Center(child: CircularProgressIndicator());
+      },
+    );
+  }
+}

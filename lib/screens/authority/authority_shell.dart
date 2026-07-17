@@ -1,14 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
+import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
+import '../../services/accessibility_service.dart';
 
 /// Authority bottom navigation shell.
-class AuthorityShell extends StatelessWidget {
+class AuthorityShell extends StatefulWidget {
   final Widget child;
 
   const AuthorityShell({super.key, required this.child});
 
+  @override
+  State<AuthorityShell> createState() => _AuthorityShellState();
+}
+
+class _AuthorityShellState extends State<AuthorityShell> {
   int _currentIndex(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
     if (location == '/authority') return 0;
@@ -17,11 +26,75 @@ class AuthorityShell extends StatelessWidget {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final authService = context.read<AuthService>();
+      final uid = authService.currentUser?.uid;
+      if (uid != null) {
+        NotificationService.startGlobalListener(context, uid);
+      }
+      _checkAccessibilityPopup();
+    });
+  }
+
+  void _checkAccessibilityPopup() {
+    final accessibility = context.read<AccessibilityService>();
+    if (!accessibility.hasShownPopup) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surfaceContainerHigh,
+          title: const Row(
+            children: [
+              Icon(Icons.accessibility_new, color: AppColors.secondary),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Accessibility Option',
+                  style: TextStyle(
+                    color: AppColors.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: const Text(
+            'You can adjust the text size of the app to your liking at any time from the Profile & Settings page.',
+            style: TextStyle(color: AppColors.onSurfaceVariant, fontSize: 14),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                accessibility.markPopupAsShown();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.secondary,
+                foregroundColor: AppColors.onSecondary,
+              ),
+              child: const Text('Got it'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    NotificationService.stopGlobalListener();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final index = _currentIndex(context);
 
     return Scaffold(
-      body: child,
+      body: widget.child,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.surfaceContainerLowest,

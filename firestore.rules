@@ -75,5 +75,10 @@ service cloud.firestore {
     match /aggregates/{docId} {
       allow read, write: if true;
     }
+
+    // Notifications Collection rules
+    match /notifications/{notificationId} {
+      allow read, write: if true;
+    }
   }
 }

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
+import '../../core/image_utils.dart';
 import '../../models/report_model.dart';
 import '../../models/status_log_model.dart';
 import '../../services/auth_service.dart';
@@ -151,23 +152,9 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(7),
-                                  child: Image.network(
+                                  child: ImageUtils.buildReportImage(
                                     url,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return const Center(
-                                        child: Icon(
-                                          Icons.broken_image,
-                                          color: AppColors.onSurfaceVariant,
-                                        ),
-                                      );
-                                    },
-                                    loadingBuilder: (context, child, progress) {
-                                      if (progress == null) return child;
-                                      return const Center(
-                                        child: CircularProgressIndicator(),
-                                      );
-                                    },
                                   ),
                                 ),
                               );

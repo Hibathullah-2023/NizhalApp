@@ -48,6 +48,7 @@ class DefaultFirebaseOptions {
     authDomain: 'zooplehackathon.firebaseapp.com',
     storageBucket: 'zooplehackathon.firebasestorage.app',
     measurementId: 'G-PJTEG6V797',
+    databaseURL: 'https://zooplehackathon-default-rtdb.firebaseio.com',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
@@ -56,6 +57,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '968194436942',
     projectId: 'zooplehackathon',
     storageBucket: 'zooplehackathon.firebasestorage.app',
+    databaseURL: 'https://zooplehackathon-default-rtdb.firebaseio.com',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
@@ -65,6 +67,7 @@ class DefaultFirebaseOptions {
     projectId: 'zooplehackathon',
     storageBucket: 'zooplehackathon.firebasestorage.app',
     iosBundleId: 'com.example.zh2026',
+    databaseURL: 'https://zooplehackathon-default-rtdb.firebaseio.com',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
@@ -74,6 +77,7 @@ class DefaultFirebaseOptions {
     projectId: 'zooplehackathon',
     storageBucket: 'zooplehackathon.firebasestorage.app',
     iosBundleId: 'com.example.zh2026',
+    databaseURL: 'https://zooplehackathon-default-rtdb.firebaseio.com',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
@@ -84,5 +88,6 @@ class DefaultFirebaseOptions {
     authDomain: 'zooplehackathon.firebaseapp.com',
     storageBucket: 'zooplehackathon.firebasestorage.app',
     measurementId: 'G-XFQ87YTR99',
+    databaseURL: 'https://zooplehackathon-default-rtdb.firebaseio.com',
   );
 }

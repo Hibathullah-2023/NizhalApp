@@ -274,7 +274,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (currentPwController.text.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Please enter current password'),
+                    content: Text(
+                      'Please enter current password',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    backgroundColor: AppColors.error,
                   ),
                 );
                 return;
@@ -282,7 +286,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (newPwController.text.length < 8) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('New password must be at least 8 characters'),
+                    content: Text(
+                      'New password must be at least 8 characters',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    backgroundColor: AppColors.error,
                   ),
                 );
                 return;
@@ -290,14 +298,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (newPwController.text.contains(' ')) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('New password must not contain spaces'),
+                    content: Text(
+                      'New password must not contain spaces',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    backgroundColor: AppColors.error,
                   ),
                 );
                 return;
               }
               if (newPwController.text != confirmPwController.text) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Passwords do not match')),
+                  const SnackBar(
+                    content: Text(
+                      'Passwords do not match',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    backgroundColor: AppColors.error,
+                  ),
                 );
                 return;
               }
@@ -309,16 +327,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (context.mounted) {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password updated!')),
+                    const SnackBar(
+                      content: Text(
+                        'Password updated!',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      backgroundColor: Colors.green,
+                    ),
                   );
                 }
               } catch (e) {
                 if (context.mounted) {
-                  // Strip the "Exception: " prefix from error message
                   final msg = e.toString().replaceAll('Exception: ', '');
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(msg)));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        msg,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
                 }
               }
             },

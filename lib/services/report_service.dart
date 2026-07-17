@@ -181,7 +181,8 @@ class ReportService {
         'longitude': report.location?.longitude,
         'createdAt': report.createdAt.millisecondsSinceEpoch,
       };
-      if (report.mediaUrls.isNotEmpty) {
+      if (report.mediaUrls.isNotEmpty &&
+          !report.mediaUrls.first.startsWith('data:')) {
         rtdbData['photoUrl'] = report.mediaUrls.first;
       }
       await rtdb.FirebaseDatabase.instance
@@ -416,6 +417,15 @@ class ReportService {
     );
 
     await batch.commit();
+
+    // Trigger notification
+    await _createStatusNotification(
+      reportId: reportId,
+      status: newStatus,
+      title: 'Report Updated: $reportId',
+      body:
+          'Status changed to ${newStatus.toUpperCase().replaceAll('_', ' ')}.${note != null && note.isNotEmpty ? " Note: $note" : ""}',
+    );
   }
 
   /// Assign a report to an authority (admin action)
@@ -462,6 +472,14 @@ class ReportService {
     );
 
     await batch.commit();
+
+    // Trigger notification
+    await _createStatusNotification(
+      reportId: reportId,
+      status: AppConstants.statusAssigned,
+      title: 'Report Assigned: $reportId',
+      body: 'Your report has been assigned to an authority for investigation.',
+    );
   }
 
   // ─── Mark Report as Fake ───
@@ -528,6 +546,15 @@ class ReportService {
 
     await batch.commit();
 
+    // Trigger notification
+    await _createStatusNotification(
+      reportId: reportId,
+      status: AppConstants.statusFake,
+      title: 'Report Flagged: $reportId',
+      body:
+          'Your report has been marked as invalid/fake. ${note != null && note.isNotEmpty ? "Reason: $note" : ""}',
+    );
+
     // Check if user should be auto-suspended (3 strikes)
     final userDoc = await userRef.get();
     final fakeCount = (userDoc.data()?['fakeReportCount'] ?? 0) as int;
@@ -537,6 +564,43 @@ class ReportService {
         'status': AppConstants.userSuspended,
         'updatedAt': Timestamp.now(),
       });
+    }
+  }
+
+  Future<void> _createStatusNotification({
+    required String reportId,
+    required String status,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      final reportRef = _firestore
+          .collection(AppConstants.reportsCollection)
+          .doc(reportId);
+      final identitySnap = await reportRef
+          .collection(AppConstants.reportIdentitySubcollection)
+          .limit(1)
+          .get();
+
+      if (identitySnap.docs.isNotEmpty) {
+        final reporterUid = identitySnap.docs.first.id;
+        final notifRef = _firestore.collection('notifications').doc();
+        await notifRef.set({
+          'id': notifRef.id,
+          'title': title,
+          'body': body,
+          'timestamp': FieldValue.serverTimestamp(),
+          'target': reporterUid,
+          'senderId': 'system',
+          'senderRole': 'system',
+          'type': 'case_update',
+          'reportId': reportId,
+          'status': status,
+          'isRead': false,
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to create status notification: $e');
     }
   }
 

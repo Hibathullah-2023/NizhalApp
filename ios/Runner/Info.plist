@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Nizhal needs location access to pinpoint incident coordinates.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Nizhal needs camera access to take evidence photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Nizhal needs library access to select evidence photos.</string>
 </dict>
 </plist>

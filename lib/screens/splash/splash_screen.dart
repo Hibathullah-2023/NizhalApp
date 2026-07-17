@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../constants/app_colors.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 
 /// Animated splash screen with Nizhal shield logo.
 class SplashScreen extends StatefulWidget {
@@ -89,6 +92,20 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _navigateToNextScreen() async {
     final authService = context.read<AuthService>();
+
+    if (!kIsWeb) {
+      try {
+        await [
+          Permission.location,
+          Permission.camera,
+          Permission.storage,
+        ].request();
+      } catch (e) {
+        debugPrint('Error requesting startup permissions: $e');
+      }
+    }
+
+    if (!mounted) return;
     final user = authService.currentUser;
 
     if (user == null) {
@@ -103,6 +120,13 @@ class _SplashScreenState extends State<SplashScreen>
     if (profile == null) {
       context.go('/login');
       return;
+    }
+
+    // Initialize FCM notification service in background
+    try {
+      NotificationService().initialize(profile.uid, profile.role);
+    } catch (e) {
+      debugPrint('FCM initialization error in splash: $e');
     }
 
     // Route based on role
