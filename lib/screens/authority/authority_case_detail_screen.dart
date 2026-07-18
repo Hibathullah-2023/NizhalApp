@@ -200,14 +200,13 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: () async {
+                              int index = 1;
                               for (final url in report.mediaUrls) {
-                                final uri = Uri.parse(url);
-                                if (await canLaunchUrl(uri)) {
-                                  await launchUrl(
-                                    uri,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                }
+                                await ImageUtils.downloadOrShareImage(
+                                  url,
+                                  'evidence_${report.reportId}_$index.jpg',
+                                );
+                                index++;
                               }
                             },
                             icon: const Icon(

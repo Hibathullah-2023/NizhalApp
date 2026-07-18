@@ -37,7 +37,7 @@ class _AdminShellState extends State<AdminShell> {
       final authService = context.read<AuthService>();
       final uid = authService.currentUser?.uid;
       if (uid != null) {
-        NotificationService.startGlobalListener(context, uid);
+        NotificationService.startGlobalListener(context, uid, 'admin');
       }
       _checkAccessibilityPopup();
     });

@@ -169,6 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadIncidentDensity() async {
+    if (!mounted) return;
     try {
       final reportService = context.read<ReportService>();
       final authService = context.read<AuthService>();

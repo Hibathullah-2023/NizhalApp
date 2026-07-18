@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:http/http.dart' as http;
 
 /// Utility helpers for working with report images.
 ///
@@ -23,7 +25,10 @@ class ImageUtils {
   }
 
   /// Encode raw image bytes into a data URI string.
-  static String bytesToDataUri(Uint8List bytes, {String mimeType = 'image/jpeg'}) {
+  static String bytesToDataUri(
+    Uint8List bytes, {
+    String mimeType = 'image/jpeg',
+  }) {
     return 'data:$mimeType;base64,${base64Encode(bytes)}';
   }
 
@@ -72,5 +77,33 @@ class ImageUtils {
         return const Center(child: CircularProgressIndicator());
       },
     );
+  }
+
+  /// Download or share a report photo (supports both data URIs and Firebase Storage URLs)
+  static Future<void> downloadOrShareImage(String url, String filename) async {
+    try {
+      Uint8List bytes;
+      if (isDataUri(url)) {
+        bytes = dataUriToBytes(url);
+      } else {
+        final response = await http.get(Uri.parse(url));
+        if (response.statusCode != 200) {
+          throw Exception(
+            'Failed to download image (status: ${response.statusCode})',
+          );
+        }
+        bytes = response.bodyBytes;
+      }
+
+      final xFile = XFile.fromData(
+        bytes,
+        mimeType: 'image/jpeg',
+        name: filename,
+      );
+
+      await Share.shareXFiles([xFile], subject: 'Evidence Photo - $filename');
+    } catch (e) {
+      debugPrint('Error downloading/sharing image: $e');
+    }
   }
 }

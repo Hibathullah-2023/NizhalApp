@@ -1,6 +1,9 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import '../core/image_utils.dart';
 import '../models/report_model.dart';
 
 /// PDF Service to generate filtered reports of drug incidents.
@@ -149,9 +152,26 @@ class PdfService {
     );
   }
 
-  /// Generates a highly detailed PDF for a single report and triggers print/share/save.
   Future<void> generateAndPrintSingleCaseReport(ReportModel report) async {
     final pdf = pw.Document();
+
+    // Pre-load all evidence photos for inclusion in the PDF
+    final List<pw.MemoryImage> pdfImages = [];
+    for (final url in report.mediaUrls) {
+      try {
+        if (url.startsWith('data:')) {
+          final bytes = ImageUtils.dataUriToBytes(url);
+          pdfImages.add(pw.MemoryImage(bytes));
+        } else {
+          final response = await http.get(Uri.parse(url));
+          if (response.statusCode == 200) {
+            pdfImages.add(pw.MemoryImage(response.bodyBytes));
+          }
+        }
+      } catch (e) {
+        debugPrint('Error loading image for PDF: $e');
+      }
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -448,6 +468,42 @@ class PdfService {
                     ),
                   )),
               pw.SizedBox(height: 20),
+            ],
+
+            if (pdfImages.isNotEmpty) ...[
+              pw.SizedBox(height: 15),
+              pw.Text(
+                'Evidence Photos',
+                style: pw.TextStyle(
+                  fontSize: 14,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.indigo900,
+                ),
+              ),
+              pw.Divider(color: PdfColors.indigo900, thickness: 1),
+              pw.SizedBox(height: 8),
+              pw.Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: pdfImages.map((img) {
+                  return pw.Container(
+                    width: 150,
+                    height: 150,
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: PdfColors.grey300),
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(6),
+                      ),
+                    ),
+                    child: pw.ClipRRect(
+                      horizontalRadius: 6,
+                      verticalRadius: 6,
+                      child: pw.Image(img, fit: pw.BoxFit.cover),
+                    ),
+                  );
+                }).toList(),
+              ),
+              pw.SizedBox(height: 15),
             ],
 
             // Footnote

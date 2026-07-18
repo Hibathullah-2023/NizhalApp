@@ -17,38 +17,55 @@ class NotificationService {
   static DateTime? _appStartupTime;
 
   /// Start a global real-time notification listener for showing foreground popups.
-  static void startGlobalListener(BuildContext context, String userUid) {
+  static void startGlobalListener(
+    BuildContext context,
+    String userUid,
+    String role,
+  ) {
     _appStartupTime ??= DateTime.now();
     _notifSubscription?.cancel();
-    _notifSubscription = FirebaseFirestore.instance
-        .collection('notifications')
-        .where('timestamp', isGreaterThan: Timestamp.fromDate(_appStartupTime!))
-        .snapshots()
-        .listen((snapshot) {
-          for (final change in snapshot.docChanges) {
-            if (change.type == DocumentChangeType.added) {
-              final data = change.doc.data();
-              if (data == null) continue;
-              final timestamp = data['timestamp'] as Timestamp?;
-              if (timestamp == null) {
-                continue; // Skip local draft writes before sync
-              }
 
-              final target = data['target'];
-              // Skip if target is someone else, or if the notification is sent by the current user
-              if (target == 'all' || target == userUid) {
-                final senderId = data['senderId'];
-                if (senderId == userUid) continue; // Don't notify the sender
+    Query query = FirebaseFirestore.instance.collection('notifications');
 
-                final title = data['title'] ?? 'New Alert';
-                final body = data['body'] ?? '';
-                if (context.mounted) {
-                  _showPopup(context, title, body);
-                }
-              }
+    if (role == 'admin' || role == 'authority') {
+      query = query.where(
+        'timestamp',
+        isGreaterThan: Timestamp.fromDate(_appStartupTime!),
+      );
+    } else {
+      query = query
+          .where('target', isEqualTo: userUid)
+          .where(
+            'timestamp',
+            isGreaterThan: Timestamp.fromDate(_appStartupTime!),
+          );
+    }
+
+    _notifSubscription = query.snapshots().listen((snapshot) {
+      for (final change in snapshot.docChanges) {
+        if (change.type == DocumentChangeType.added) {
+          final data = change.doc.data() as Map<String, dynamic>?;
+          if (data == null) continue;
+          final timestamp = data['timestamp'] as Timestamp?;
+          if (timestamp == null) {
+            continue; // Skip local draft writes before sync
+          }
+
+          final target = data['target'];
+          // Skip if target is someone else, or if the notification is sent by the current user
+          if (target == 'all' || target == userUid) {
+            final senderId = data['senderId'];
+            if (senderId == userUid) continue; // Don't notify the sender
+
+            final title = data['title'] ?? 'New Alert';
+            final body = data['body'] ?? '';
+            if (context.mounted) {
+              _showPopup(context, title, body);
             }
           }
-        });
+        }
+      }
+    });
   }
 
   /// Stop the global notification listener.
@@ -108,91 +125,125 @@ class NotificationService {
 
   /// Initialize FCM, request permissions, and set up message handlers.
   Future<void> initialize(String userUid, String role) async {
-    // 1. Request notification permissions
-    NotificationSettings settings = await _fcm.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      // 1. Request notification permissions
+      NotificationSettings settings = await _fcm.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      if (kDebugMode) {
-        print('User granted notification permissions');
+      if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+        if (kDebugMode) {
+          print('User granted notification permissions');
+        }
+
+        // 2. Save/Update FCM token
+        try {
+          await _saveTokenToDatabase(userUid);
+        } catch (e) {
+          debugPrint('Error saving FCM token: $e');
+        }
+
+        // 3. Subscribe to role-specific topics
+        try {
+          await _subscribeToRoleTopics(role);
+        } catch (e) {
+          debugPrint('Error subscribing to FCM topics: $e');
+        }
+
+        // 4. Handle token refresh
+        _fcm.onTokenRefresh.listen((token) async {
+          try {
+            await _saveTokenToDatabase(userUid);
+          } catch (e) {
+            debugPrint('Error saving refreshed token: $e');
+          }
+        });
+
+        // 5. Handle foreground messages
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          if (kDebugMode) {
+            print(
+              'Received foreground message: ${message.notification?.title}',
+            );
+          }
+        });
+
+        // 6. Handle notification click when app is in background but opened
+        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+          if (kDebugMode) {
+            print('Notification clicked: ${message.data}');
+          }
+        });
       }
-
-      // 2. Save/Update FCM token
-      await _saveTokenToDatabase(userUid);
-
-      // 3. Subscribe to role-specific topics
-      await _subscribeToRoleTopics(role);
-
-      // 4. Handle token refresh
-      _fcm.onTokenRefresh.listen((token) async {
-        await _saveTokenToDatabase(userUid);
-      });
-
-      // 5. Handle foreground messages
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('Received foreground message: ${message.notification?.title}');
-        }
-      });
-
-      // 6. Handle notification click when app is in background but opened
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        if (kDebugMode) {
-          print('Notification clicked: ${message.data}');
-        }
-      });
+    } catch (e) {
+      debugPrint('Error initializing Firebase Messaging: $e');
     }
   }
 
   /// Save FCM token to Firestore `/users/{uid}/fcmTokens`
   Future<void> _saveTokenToDatabase(String userUid) async {
-    String? token = await _fcm.getToken();
-    if (token == null) return;
-
-    await _firestore
-        .collection(AppConstants.usersCollection)
-        .doc(userUid)
-        .collection(AppConstants.fcmTokensSubcollection)
-        .doc(token)
-        .set({
-          'token': token,
-          'lastUpdated': FieldValue.serverTimestamp(),
-          'platform': defaultTargetPlatform.toString(),
-        });
-  }
-
-  /// Subscribe user to topics based on role.
-  Future<void> _subscribeToRoleTopics(String role) async {
     try {
-      await _fcm.unsubscribeFromTopic('admins');
-      await _fcm.unsubscribeFromTopic('authorities');
-    } catch (_) {}
+      String? token = await _fcm.getToken();
+      if (token == null) return;
 
-    await _fcm.subscribeToTopic('all_users');
-
-    if (role == AppConstants.roleAdmin) {
-      await _fcm.subscribeToTopic('admins');
-    } else if (role == AppConstants.roleAuthority) {
-      await _fcm.subscribeToTopic('authorities');
-    }
-  }
-
-  /// Unsubscribe and clean token on logout
-  Future<void> cleanUp(String userUid) async {
-    String? token = await _fcm.getToken();
-    if (token != null) {
       await _firestore
           .collection(AppConstants.usersCollection)
           .doc(userUid)
           .collection(AppConstants.fcmTokensSubcollection)
           .doc(token)
-          .delete();
+          .set({
+            'token': token,
+            'lastUpdated': FieldValue.serverTimestamp(),
+            'platform': defaultTargetPlatform.toString(),
+          });
+    } catch (e) {
+      debugPrint('Error fetching/saving FCM token: $e');
     }
-    await _fcm.unsubscribeFromTopic('admins');
-    await _fcm.unsubscribeFromTopic('authorities');
-    await _fcm.unsubscribeFromTopic('all_users');
+  }
+
+  /// Subscribe user to topics based on role.
+  Future<void> _subscribeToRoleTopics(String role) async {
+    try {
+      try {
+        await _fcm.unsubscribeFromTopic('admins');
+        await _fcm.unsubscribeFromTopic('authorities');
+      } catch (_) {}
+
+      await _fcm.subscribeToTopic('all_users');
+
+      if (role == AppConstants.roleAdmin) {
+        await _fcm.subscribeToTopic('admins');
+      } else if (role == AppConstants.roleAuthority) {
+        await _fcm.subscribeToTopic('authorities');
+      }
+    } catch (e) {
+      debugPrint('Error subscribing to topics: $e');
+    }
+  }
+
+  /// Unsubscribe and clean token on logout
+  Future<void> cleanUp(String userUid) async {
+    try {
+      String? token = await _fcm.getToken();
+      if (token != null) {
+        await _firestore
+            .collection(AppConstants.usersCollection)
+            .doc(userUid)
+            .collection(AppConstants.fcmTokensSubcollection)
+            .doc(token)
+            .delete();
+      }
+    } catch (e) {
+      debugPrint('Error clearing token on logout: $e');
+    }
+    try {
+      await _fcm.unsubscribeFromTopic('admins');
+      await _fcm.unsubscribeFromTopic('authorities');
+      await _fcm.unsubscribeFromTopic('all_users');
+    } catch (e) {
+      debugPrint('Error unsubscribing on logout: $e');
+    }
   }
 }

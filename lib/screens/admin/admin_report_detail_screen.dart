@@ -284,14 +284,13 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: () async {
+                              int index = 1;
                               for (final url in report.mediaUrls) {
-                                final uri = Uri.parse(url);
-                                if (await canLaunchUrl(uri)) {
-                                  await launchUrl(
-                                    uri,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                }
+                                await ImageUtils.downloadOrShareImage(
+                                  url,
+                                  'evidence_${report.reportId}_$index.jpg',
+                                );
+                                index++;
                               }
                             },
                             icon: const Icon(
@@ -965,23 +964,78 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                             size: 20,
                           )
                         : null,
-                    onTap: () async {
+                    onTap: () {
                       setState(() {
                         selectedStatus = s;
                       });
-                      Navigator.pop(ctx);
-                      final adminUid =
-                          context.read<AuthService>().currentUser?.uid ?? '';
-                      await context.read<ReportService>().updateReportStatus(
-                        reportId: report.reportId,
-                        newStatus: s,
-                        changedBy: adminUid,
-                        changedByRole: 'admin',
-                      );
                     },
                   );
                 }).toList(),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondary,
+                  ),
+                  onPressed: () async {
+                    Future<void> executeUpdate() async {
+                      final adminUid =
+                          context.read<AuthService>().currentUser?.uid ?? '';
+                      await context.read<ReportService>().updateReportStatus(
+                        reportId: report.reportId,
+                        newStatus: selectedStatus,
+                        changedBy: adminUid,
+                        changedByRole: 'admin',
+                      );
+                      if (dialogContext.mounted) {
+                        Navigator.pop(ctx);
+                      }
+                    }
+
+                    if (selectedStatus == AppConstants.statusResolved) {
+                      final confirmResolved = await showDialog<bool>(
+                        context: dialogContext,
+                        builder: (confirmCtx) => AlertDialog(
+                          backgroundColor: AppColors.surfaceContainerHigh,
+                          title: const Text('Mark as Resolved?'),
+                          content: const Text(
+                            'Are you sure you want to mark this case as RESOLVED? This will notify the reporter.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(confirmCtx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.secondary,
+                              ),
+                              onPressed: () => Navigator.pop(confirmCtx, true),
+                              child: const Text(
+                                'Confirm',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmResolved == true) {
+                        await executeUpdate();
+                      }
+                    } else {
+                      await executeUpdate();
+                    }
+                  },
+                  child: const Text(
+                    'OK',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
             );
           },
         );

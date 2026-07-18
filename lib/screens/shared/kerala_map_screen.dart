@@ -50,6 +50,7 @@ class _KeralaMapScreenState extends State<KeralaMapScreen> {
   }
 
   Future<void> _loadIncidentDensity() async {
+    if (!mounted) return;
     try {
       final reportService = context.read<ReportService>();
       final authService = context.read<AuthService>();

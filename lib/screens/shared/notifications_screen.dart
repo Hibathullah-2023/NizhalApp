@@ -17,9 +17,6 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final _titleController = TextEditingController();
-  final _bodyController = TextEditingController();
-  bool _isSending = false;
   String? _userRole;
   String? _userUid;
 
@@ -27,13 +24,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   void initState() {
     super.initState();
     _loadUserRole();
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _bodyController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadUserRole() async {
@@ -69,139 +59,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _sendBroadcastNotification() async {
-    final title = _titleController.text.trim();
-    final body = _bodyController.text.trim();
-
-    if (title.isEmpty || body.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please enter both title and message.',
-            style: TextStyle(color: Colors.white),
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isSending = true);
-
-    try {
-      final docRef = FirebaseFirestore.instance
-          .collection('notifications')
-          .doc();
-      await docRef.set({
-        'id': docRef.id,
-        'title': title,
-        'body': body,
-        'timestamp': FieldValue.serverTimestamp(),
-        'target': 'all',
-        'senderId': _userUid ?? 'unknown',
-        'senderRole': _userRole ?? 'authority',
-        'type': 'broadcast',
-        'isRead': false,
-      });
-
-      _titleController.clear();
-      _bodyController.clear();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Broadcast notification sent successfully!',
-              style: TextStyle(color: Colors.white),
-            ),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.pop(context); // Close dialog
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Failed to send: $e',
-              style: const TextStyle(color: Colors.white),
-            ),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSending = false);
-    }
-  }
-
-  void _showBroadcastDialog() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: AppColors.surfaceContainerHigh,
-              title: const Text('Send Broadcast Notification'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: _titleController,
-                      style: const TextStyle(color: AppColors.onSurface),
-                      decoration: const InputDecoration(
-                        labelText: 'Notification Title',
-                        hintText: 'e.g., Security Update',
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _bodyController,
-                      style: const TextStyle(color: AppColors.onSurface),
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Message Body',
-                        hintText: 'Type your announcement here...',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: _isSending
-                      ? null
-                      : () async {
-                          setDialogState(() => _isSending = true);
-                          await _sendBroadcastNotification();
-                          setDialogState(() => _isSending = false);
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.secondary,
-                  ),
-                  child: _isSending
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Send to All'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   Color _statusColor(String status) {
     switch (status) {
       case 'submitted':
@@ -225,28 +82,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canBroadcast =
-        _userRole == AppConstants.roleAdmin ||
-        _userRole == AppConstants.roleAuthority;
-
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Notification Center'),
-        actions: [
-          if (canBroadcast)
-            IconButton(
-              icon: const Icon(Icons.campaign, size: 28),
-              tooltip: 'Send Broadcast',
-              onPressed: _showBroadcastDialog,
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Notification Center')),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('notifications')
-            .orderBy('timestamp', descending: true)
-            .snapshots(),
+        stream:
+            (_userRole == AppConstants.roleAdmin ||
+                _userRole == AppConstants.roleAuthority)
+            ? FirebaseFirestore.instance
+                  .collection('notifications')
+                  .orderBy('timestamp', descending: true)
+                  .snapshots()
+            : FirebaseFirestore.instance
+                  .collection('notifications')
+                  .where('target', isEqualTo: _userUid)
+                  .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -267,13 +117,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             final target = data['target'] as String?;
             if (target == 'all') return true;
             if (target == _userUid) return true;
-            // Admins & authorities see all notifications
             if (_userRole == AppConstants.roleAdmin ||
                 _userRole == AppConstants.roleAuthority) {
               return true;
             }
             return false;
           }).toList();
+
+          if (_userRole != AppConstants.roleAdmin &&
+              _userRole != AppConstants.roleAuthority) {
+            myNotifications.sort((a, b) {
+              final aTime =
+                  (a.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
+              final bTime =
+                  (b.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
+              if (aTime == null && bTime == null) return 0;
+              if (aTime == null) return 1;
+              if (bTime == null) return -1;
+              return bTime.compareTo(aTime);
+            });
+          }
 
           if (myNotifications.isEmpty) {
             return Center(
