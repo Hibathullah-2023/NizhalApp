@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../constants/app_colors.dart';
+import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
 
@@ -114,11 +115,30 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     // Get user profile to determine role
-    final profile = await authService.getCurrentUserProfile();
+    UserModel? profile;
+    try {
+      profile = await authService.getCurrentUserProfile();
+    } catch (e) {
+      debugPrint('Error fetching user profile at startup: $e');
+      // Force logout and route to login on failure to prevent freezing on splash
+      try {
+        await authService.logout();
+      } catch (_) {}
+      if (mounted) {
+        context.go('/login');
+      }
+      return;
+    }
     if (!mounted) return;
 
     if (profile == null) {
-      context.go('/login');
+      // Force logout and route to login if profile doc is missing
+      try {
+        await authService.logout();
+      } catch (_) {}
+      if (mounted) {
+        context.go('/login');
+      }
       return;
     }
 
