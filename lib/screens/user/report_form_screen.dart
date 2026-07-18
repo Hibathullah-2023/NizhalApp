@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -841,9 +842,14 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.outlineVariant),
                     ),
-                    child: const Icon(
-                      Icons.image,
-                      color: AppColors.onSurfaceVariant,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: kIsWeb
+                          ? Image.network(entry.value.path, fit: BoxFit.cover)
+                          : Image.file(
+                              File(entry.value.path),
+                              fit: BoxFit.cover,
+                            ),
                     ),
                   ),
                   Positioned(
@@ -1052,6 +1058,35 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
               ? 'No photos attached'
               : '${_photos.length} photo(s) attached',
         ),
+        if (_photos.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 80,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _photos.length,
+              itemBuilder: (context, index) {
+                final photo = _photos[index];
+                return Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.outlineVariant),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: kIsWeb
+                        ? Image.network(photo.path, fit: BoxFit.cover)
+                        : Image.file(File(photo.path), fit: BoxFit.cover),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         _ReviewCard(
           label: 'LOCATION',

@@ -148,4 +148,328 @@ class PdfService {
           'Nizhal_Incident_Report_${DateTime.now().millisecondsSinceEpoch}.pdf',
     );
   }
+
+  /// Generates a highly detailed PDF for a single report and triggers print/share/save.
+  Future<void> generateAndPrintSingleCaseReport(ReportModel report) async {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        build: (pw.Context context) {
+          return [
+            // Header
+            pw.Header(
+              level: 0,
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'NIZHAL - Detailed Case Report',
+                    style: pw.TextStyle(
+                      fontSize: 22,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.indigo900,
+                    ),
+                  ),
+                  pw.Text(
+                    'ID: ${report.reportId}',
+                    style: pw.TextStyle(
+                      fontSize: 12,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 15),
+
+            // Metadata Grid
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                border: pw.Border.all(color: PdfColors.grey300),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                    children: [
+                      pw.Expanded(
+                        child: pw.RichText(
+                          text: pw.TextSpan(
+                            style: const pw.TextStyle(
+                              fontSize: 10,
+                              color: PdfColors.black,
+                            ),
+                            children: [
+                              pw.TextSpan(
+                                text: 'Category: ',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.TextSpan(
+                                text: report.category
+                                    .replaceAll('_', ' ')
+                                    .toUpperCase(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      pw.Expanded(
+                        child: pw.RichText(
+                          text: pw.TextSpan(
+                            style: const pw.TextStyle(
+                              fontSize: 10,
+                              color: PdfColors.black,
+                            ),
+                            children: [
+                              pw.TextSpan(
+                                text: 'Priority: ',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.TextSpan(text: report.priority.toUpperCase()),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 8),
+                  pw.Row(
+                    children: [
+                      pw.Expanded(
+                        child: pw.RichText(
+                          text: pw.TextSpan(
+                            style: const pw.TextStyle(
+                              fontSize: 10,
+                              color: PdfColors.black,
+                            ),
+                            children: [
+                              pw.TextSpan(
+                                text: 'Status: ',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.TextSpan(text: report.status.toUpperCase()),
+                            ],
+                          ),
+                        ),
+                      ),
+                      pw.Expanded(
+                        child: pw.RichText(
+                          text: pw.TextSpan(
+                            style: const pw.TextStyle(
+                              fontSize: 10,
+                              color: PdfColors.black,
+                            ),
+                            children: [
+                              pw.TextSpan(
+                                text: 'Submitted: ',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                              pw.TextSpan(
+                                text:
+                                    '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 20),
+
+            // Incident Description
+            pw.Text(
+              'Incident Description',
+              style: pw.TextStyle(
+                fontSize: 14,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.indigo900,
+              ),
+            ),
+            pw.Divider(color: PdfColors.indigo900, thickness: 1),
+            pw.SizedBox(height: 8),
+            pw.Text(
+              report.description,
+              style: const pw.TextStyle(fontSize: 11, lineSpacing: 1.4),
+            ),
+            pw.SizedBox(height: 20),
+
+            // Location Info
+            pw.Text(
+              'Location Information',
+              style: pw.TextStyle(
+                fontSize: 14,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.indigo900,
+              ),
+            ),
+            pw.Divider(color: PdfColors.indigo900, thickness: 1),
+            pw.SizedBox(height: 8),
+            pw.RichText(
+              text: pw.TextSpan(
+                style: const pw.TextStyle(fontSize: 11, color: PdfColors.black),
+                children: [
+                  pw.TextSpan(
+                    text: 'Address: ',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.TextSpan(text: report.locationAddress ?? '—'),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Row(
+              children: [
+                pw.Expanded(
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      style: const pw.TextStyle(
+                        fontSize: 11,
+                        color: PdfColors.black,
+                      ),
+                      children: [
+                        pw.TextSpan(
+                          text: 'City: ',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                        pw.TextSpan(text: report.city ?? '—'),
+                      ],
+                    ),
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      style: const pw.TextStyle(
+                        fontSize: 11,
+                        color: PdfColors.black,
+                      ),
+                      children: [
+                        pw.TextSpan(
+                          text: 'District: ',
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                        pw.TextSpan(text: report.district ?? '—'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 20),
+
+            // AI Metadata Analysis (if available)
+            if (report.photoAnalysis != null) ...[
+              pw.Text(
+                'AI Metadata Analysis',
+                style: pw.TextStyle(
+                  fontSize: 14,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.indigo900,
+                ),
+              ),
+              pw.Divider(color: PdfColors.indigo900, thickness: 1),
+              pw.SizedBox(height: 8),
+              pw.RichText(
+                text: pw.TextSpan(
+                  style: const pw.TextStyle(
+                    fontSize: 11,
+                    color: PdfColors.black,
+                  ),
+                  children: [
+                    pw.TextSpan(
+                      text: 'AI Classification: ',
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.TextSpan(
+                      text: report.photoAnalysis!['status'] ?? 'Authentic',
+                      style: pw.TextStyle(
+                        fontWeight: pw.FontWeight.bold,
+                        color: (report.photoAnalysis!['status'] == 'Authentic'
+                            ? PdfColors.green800
+                            : PdfColors.red800),
+                      ),
+                    ),
+                    pw.TextSpan(
+                      text:
+                          ' (Confidence: ${report.photoAnalysis!['confidence'] ?? 100}%)',
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 6),
+              pw.RichText(
+                text: pw.TextSpan(
+                  style: const pw.TextStyle(
+                    fontSize: 11,
+                    color: PdfColors.black,
+                  ),
+                  children: [
+                    pw.TextSpan(
+                      text: 'Integrity Score: ',
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.TextSpan(
+                      text: report.photoAnalysis!['integrityScore'] ?? 'HIGH',
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 10),
+              pw.Text(
+                'Detailed Findings:',
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.SizedBox(height: 4),
+              ...((report.photoAnalysis!['findings'] as List<dynamic>? ?? [])
+                  .map(
+                    (finding) => pw.Bullet(
+                      text: finding.toString(),
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  )),
+              pw.SizedBox(height: 20),
+            ],
+
+            // Footnote
+            pw.Align(
+              alignment: pw.Alignment.center,
+              child: pw.Text(
+                'Nizhal System generated report. Confirmed secure and anonymous.',
+                style: pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey500,
+                  fontStyle: pw.FontStyle.italic,
+                ),
+              ),
+            ),
+          ];
+        },
+      ),
+    );
+
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+      name: 'Nizhal_Case_Report_${report.reportId}.pdf',
+    );
+  }
 }

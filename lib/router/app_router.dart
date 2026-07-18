@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../services/auth_service.dart';
+import '../services/device_ban_service.dart';
+import '../screens/shared/banned_screen.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
@@ -37,6 +39,16 @@ class AppRouter {
       initialLocation: '/splash',
       debugLogDiagnostics: true,
       redirect: (context, state) async {
+        // Check persistent device ban
+        final isBanned = await DeviceBanService.isDeviceBanned();
+        if (isBanned) {
+          if (state.matchedLocation == '/banned') return null;
+          return '/banned';
+        }
+        if (state.matchedLocation == '/banned') {
+          return '/login';
+        }
+
         final user = FirebaseAuth.instance.currentUser;
         final isOnAuthRoute =
             state.matchedLocation == '/login' ||
@@ -52,6 +64,12 @@ class AppRouter {
         return null;
       },
       routes: [
+        // ─── Banned Screen ───
+        GoRoute(
+          path: '/banned',
+          builder: (context, state) => const BannedScreen(),
+        ),
+
         // ─── Splash ───
         GoRoute(
           path: '/splash',

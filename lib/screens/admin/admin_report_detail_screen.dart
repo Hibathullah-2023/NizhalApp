@@ -11,6 +11,7 @@ import '../../models/report_model.dart';
 import '../../models/authority_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
+import '../../services/pdf_service.dart';
 
 /// Admin report detail — view case details, assign to authority, mark fake.
 /// Identity-blind: admin cannot see reporter PII unless opt-in profile is active.
@@ -78,27 +79,47 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
   Widget build(BuildContext context) {
     final reportService = context.read<ReportService>();
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Case Details'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/admin'),
-        ),
-      ),
-      body: StreamBuilder<ReportModel?>(
-        stream: reportService.reportStream(widget.reportId),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final report = snapshot.data;
-          if (report == null) {
-            return const Center(child: Text('Report not found.'));
-          }
+    return StreamBuilder<ReportModel?>(
+      stream: reportService.reportStream(widget.reportId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: AppColors.surface,
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final report = snapshot.data;
+        if (report == null) {
+          return const Scaffold(
+            backgroundColor: AppColors.surface,
+            body: Center(child: Text('Report not found.')),
+          );
+        }
 
-          return SingleChildScrollView(
+        return Scaffold(
+          backgroundColor: AppColors.surface,
+          appBar: AppBar(
+            title: const Text('Case Details'),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/admin/cases');
+                }
+              },
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.picture_as_pdf),
+                tooltip: 'Download PDF Report',
+                onPressed: () =>
+                    PdfService().generateAndPrintSingleCaseReport(report),
+              ),
+            ],
+          ),
+          body: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,7 +307,9 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: AppColors.secondary),
+                              side: const BorderSide(
+                                color: AppColors.secondary,
+                              ),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
@@ -733,9 +756,9 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 ],
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -911,33 +934,58 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
   void _showStatusUpdateDialog(BuildContext context, ReportModel report) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        title: const Text('Update Status'),
-        content: RadioGroup<String>(
-          groupValue: report.status,
-          onChanged: (val) async {
-            if (val == null) return;
-            Navigator.pop(ctx);
-            final adminUid = context.read<AuthService>().currentUser?.uid ?? '';
-            await context.read<ReportService>().updateReportStatus(
-              reportId: report.reportId,
-              newStatus: val,
-              changedBy: adminUid,
-              changedByRole: 'admin',
+      builder: (ctx) {
+        String selectedStatus = report.status;
+        return StatefulBuilder(
+          builder: (dialogContext, setState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surfaceContainerHigh,
+              title: const Text('Update Status'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: AppConstants.statusPipeline.map((s) {
+                  final isSelected = s == selectedStatus;
+                  return ListTile(
+                    title: Text(
+                      s.replaceAll('_', ' ').toUpperCase(),
+                      style: TextStyle(
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: isSelected
+                            ? AppColors.secondary
+                            : AppColors.onSurface,
+                        fontSize: 14,
+                      ),
+                    ),
+                    trailing: isSelected
+                        ? const Icon(
+                            Icons.check,
+                            color: AppColors.secondary,
+                            size: 20,
+                          )
+                        : null,
+                    onTap: () async {
+                      setState(() {
+                        selectedStatus = s;
+                      });
+                      Navigator.pop(ctx);
+                      final adminUid =
+                          context.read<AuthService>().currentUser?.uid ?? '';
+                      await context.read<ReportService>().updateReportStatus(
+                        reportId: report.reportId,
+                        newStatus: s,
+                        changedBy: adminUid,
+                        changedByRole: 'admin',
+                      );
+                    },
+                  );
+                }).toList(),
+              ),
             );
           },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: AppConstants.statusPipeline.map((s) {
-              return ListTile(
-                title: Text(s.replaceAll('_', ' ').toUpperCase()),
-                leading: Radio<String>(value: s),
-              );
-            }).toList(),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1032,23 +1080,5 @@ class _Badge extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class RadioGroup<T> extends StatelessWidget {
-  final T groupValue;
-  final ValueChanged<T?> onChanged;
-  final Widget child;
-
-  const RadioGroup({
-    super.key,
-    required this.groupValue,
-    required this.onChanged,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return child;
   }
 }

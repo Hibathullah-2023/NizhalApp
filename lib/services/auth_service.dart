@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../constants/app_constants.dart';
 import '../models/user_model.dart';
 import 'aadhaar_service.dart';
+import 'device_ban_service.dart';
 
 /// Authentication service — handles registration, login, role routing.
 class AuthService {
@@ -112,6 +113,13 @@ class AuthService {
     required String email,
     required String password,
   }) async {
+    // 1. Check if device is banned
+    if (await DeviceBanService.isDeviceBanned()) {
+      throw Exception(
+        'This device has been banned due to repeated policy violations.',
+      );
+    }
+
     final credential = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
@@ -144,18 +152,15 @@ class AuthService {
 
     final userModel = UserModel.fromFirestore(doc);
 
-    // Check if user is suspended/blocked
-    if (userModel.isSuspended) {
+    // Check if user is suspended/blocked or reached fake report threshold
+    if (userModel.isSuspended ||
+        userModel.status == AppConstants.userBlocked ||
+        userModel.fakeReportCount >= AppConstants.fakeReportThreshold) {
+      // Ban the device persistently
+      await DeviceBanService.banDevice();
       await _auth.signOut();
       throw Exception(
-        'Your account has been suspended due to policy violations. Contact support.',
-      );
-    }
-
-    if (userModel.status == AppConstants.userBlocked) {
-      await _auth.signOut();
-      throw Exception(
-        'Your account has been blocked. Contact support for assistance.',
+        'Your account and device have been banned due to repeated fake reports.',
       );
     }
 

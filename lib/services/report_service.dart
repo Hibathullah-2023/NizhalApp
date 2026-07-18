@@ -505,6 +505,15 @@ class ReportService {
 
     final reporterUid = identitySnap.docs.first.id;
 
+    final userRef = _firestore
+        .collection(AppConstants.usersCollection)
+        .doc(reporterUid);
+
+    final userDoc = await userRef.get();
+    final currentFakeCount = (userDoc.data()?['fakeReportCount'] ?? 0) as int;
+    final newFakeCount = currentFakeCount + 1;
+    final shouldSuspend = newFakeCount >= AppConstants.fakeReportThreshold;
+
     final batch = _firestore.batch();
 
     // Update report status to fake
@@ -513,13 +522,10 @@ class ReportService {
       'updatedAt': Timestamp.now(),
     });
 
-    // Increment reporter's fake count
-    final userRef = _firestore
-        .collection(AppConstants.usersCollection)
-        .doc(reporterUid);
-
+    // Increment reporter's fake count and update status if suspended
     batch.update(userRef, {
-      'fakeReportCount': FieldValue.increment(1),
+      'fakeReportCount': newFakeCount,
+      if (shouldSuspend) 'status': AppConstants.userSuspended,
       'updatedAt': Timestamp.now(),
     });
 
@@ -551,17 +557,6 @@ class ReportService {
       body:
           'Your report has been marked as invalid/fake. ${note != null && note.isNotEmpty ? "Reason: $note" : ""}',
     );
-
-    // Check if user should be auto-suspended (3 strikes)
-    final userDoc = await userRef.get();
-    final fakeCount = (userDoc.data()?['fakeReportCount'] ?? 0) as int;
-
-    if (fakeCount >= AppConstants.fakeReportThreshold) {
-      await userRef.update({
-        'status': AppConstants.userSuspended,
-        'updatedAt': Timestamp.now(),
-      });
-    }
   }
 
   Future<void> _createStatusNotification({

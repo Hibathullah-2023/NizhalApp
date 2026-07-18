@@ -3,10 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'dart:async';
 import '../../constants/app_colors.dart';
+import '../../constants/app_constants.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/accessibility_service.dart';
+import '../../services/device_ban_service.dart';
+import '../../models/user_model.dart';
 
 /// Bottom navigation shell for end user screens.
 class UserShell extends StatefulWidget {
@@ -20,6 +24,7 @@ class UserShell extends StatefulWidget {
 
 class _UserShellState extends State<UserShell> {
   DateTime? _lastBackPress;
+  StreamSubscription<UserModel?>? _profileSubscription;
 
   int _currentIndex(BuildContext context) {
     final location = GoRouterState.of(context).matchedLocation;
@@ -41,6 +46,22 @@ class _UserShellState extends State<UserShell> {
         NotificationService.startGlobalListener(context, uid);
       }
       _checkAccessibilityPopup();
+
+      _profileSubscription = authService.userProfileStream().listen((
+        profile,
+      ) async {
+        if (profile != null) {
+          if (profile.isSuspended ||
+              profile.status == AppConstants.userBlocked ||
+              profile.fakeReportCount >= AppConstants.fakeReportThreshold) {
+            await DeviceBanService.banDevice();
+            await authService.logout();
+            if (mounted) {
+              context.go('/banned');
+            }
+          }
+        }
+      });
     });
   }
 
@@ -91,6 +112,7 @@ class _UserShellState extends State<UserShell> {
 
   @override
   void dispose() {
+    _profileSubscription?.cancel();
     NotificationService.stopGlobalListener();
     super.dispose();
   }

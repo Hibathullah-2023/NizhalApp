@@ -10,11 +10,31 @@ import '../../models/report_model.dart';
 import '../../models/status_log_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
+import '../../services/pdf_service.dart';
 
 /// Authority case detail — view case, update status, mark fake.
 class AuthorityCaseDetailScreen extends StatelessWidget {
   final String reportId;
   const AuthorityCaseDetailScreen({super.key, required this.reportId});
+
+  Future<void> _launchMapDirections(ReportModel report) async {
+    Uri url;
+    if (report.location != null) {
+      url = Uri.parse(
+        "https://www.google.com/maps/dir/?api=1&destination=${report.location!.latitude},${report.location!.longitude}",
+      );
+    } else if (report.locationAddress != null &&
+        report.locationAddress!.isNotEmpty) {
+      url = Uri.parse(
+        "https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(report.locationAddress!)}",
+      );
+    } else {
+      return;
+    }
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,33 +42,47 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
     final authService = context.read<AuthService>();
     final uid = authService.currentUser?.uid ?? '';
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Case Detail'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/authority');
-            }
-          },
-        ),
-      ),
-      body: StreamBuilder<ReportModel?>(
-        stream: reportService.reportStream(reportId),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final report = snapshot.data;
-          if (report == null) {
-            return const Center(child: Text('Case not found.'));
-          }
+    return StreamBuilder<ReportModel?>(
+      stream: reportService.reportStream(reportId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: AppColors.surface,
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final report = snapshot.data;
+        if (report == null) {
+          return const Scaffold(
+            backgroundColor: AppColors.surface,
+            body: Center(child: Text('Case not found.')),
+          );
+        }
 
-          return SingleChildScrollView(
+        return Scaffold(
+          backgroundColor: AppColors.surface,
+          appBar: AppBar(
+            title: const Text('Case Detail'),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/authority');
+                }
+              },
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.picture_as_pdf),
+                tooltip: 'Download PDF Report',
+                onPressed: () =>
+                    PdfService().generateAndPrintSingleCaseReport(report),
+              ),
+            ],
+          ),
+          body: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,7 +223,9 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: AppColors.secondary),
+                              side: const BorderSide(
+                                color: AppColors.secondary,
+                              ),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
@@ -401,6 +437,24 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                   ],
 
+                  // View Directions on Map
+                  if (report.location != null ||
+                      (report.locationAddress != null &&
+                          report.locationAddress!.isNotEmpty)) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _launchMapDirections(report),
+                        icon: const Icon(Icons.map),
+                        label: const Text('View Directions on Map'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+
                   // Mark as Fake
                   SizedBox(
                     width: double.infinity,
@@ -457,9 +511,9 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                 ],
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 

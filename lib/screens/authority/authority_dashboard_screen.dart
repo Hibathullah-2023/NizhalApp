@@ -23,8 +23,16 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
   String? _statusFilter;
   String? _priorityFilter;
   String? _categoryFilter;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   List<ReportModel> _allReports = [];
   List<ReportModel> _currentReports = [];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +140,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
 
           _allReports = snapshot.data ?? [];
 
-          // Apply local filtering
+          // Apply local filtering + search query
           _currentReports = _allReports.where((r) {
             if (_statusFilter != null && r.status != _statusFilter) {
               return false;
@@ -143,11 +151,83 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
             if (_categoryFilter != null && r.category != _categoryFilter) {
               return false;
             }
+            if (_searchQuery.isNotEmpty) {
+              final q = _searchQuery.toLowerCase();
+              final matchesId = r.reportId.toLowerCase().contains(q);
+              final matchesDesc = r.description.toLowerCase().contains(q);
+              final matchesCategory =
+                  (AppConstants.categoryLabels[r.category] ?? r.category)
+                      .toLowerCase()
+                      .contains(q);
+              final matchesDistrict = (r.district ?? '').toLowerCase().contains(
+                q,
+              );
+              if (!matchesId &&
+                  !matchesDesc &&
+                  !matchesCategory &&
+                  !matchesDistrict) {
+                return false;
+              }
+            }
             return true;
           }).toList();
 
           return Column(
             children: [
+              // ─── Search Bar ───
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: TextField(
+                  controller: _searchController,
+                  style: const TextStyle(
+                    color: AppColors.onSurface,
+                    fontSize: 14,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Search by Report ID, description, district...',
+                    hintStyle: TextStyle(
+                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                      fontSize: 13,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.clear,
+                              size: 18,
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _searchController.clear();
+                                _searchQuery = '';
+                              });
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppColors.surfaceContainerHigh,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  onChanged: (val) {
+                    setState(() {
+                      _searchQuery = val.trim();
+                    });
+                  },
+                ),
+              ),
+
               // ─── Inline Filters ───
               Padding(
                 padding: const EdgeInsets.symmetric(
