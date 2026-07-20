@@ -71,85 +71,98 @@ class _KeralaMapScreenState extends State<KeralaMapScreen> {
       }
 
       await _reportsSubscription?.cancel();
-      _reportsSubscription = reportService.allReportsStream().listen((
-        reportsList,
-      ) {
-        final oneMonthAgo = DateTime.now().subtract(const Duration(days: 30));
-        final reports = reportsList
-            .where((r) => r.createdAt.isAfter(oneMonthAgo))
-            .toList();
+      _reportsSubscription = reportService.allReportsStream().listen(
+        (reportsList) {
+          final oneMonthAgo = DateTime.now().subtract(const Duration(days: 30));
+          final reports = reportsList
+              .where((r) => r.createdAt.isAfter(oneMonthAgo))
+              .toList();
 
-        final List<CircleMarker> circles = [];
-        final List<Marker> markers = [];
+          final List<CircleMarker> circles = [];
+          final List<Marker> markers = [];
 
-        for (final report in reports) {
-          LatLng? latLng;
-          if (report.location != null) {
-            latLng = LatLng(
-              report.location!.latitude,
-              report.location!.longitude,
-            );
-          } else if (report.district != null &&
-              KeralaLocations.districtCenters.containsKey(report.district)) {
-            final center = KeralaLocations.districtCenters[report.district]!;
-            final random = Random(report.reportId.hashCode);
-            final latOffset = (random.nextDouble() - 0.5) * 0.04;
-            final lngOffset = (random.nextDouble() - 0.5) * 0.04;
-            latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
-          }
+          for (final report in reports) {
+            LatLng? latLng;
+            if (report.location != null) {
+              latLng = LatLng(
+                report.location!.latitude,
+                report.location!.longitude,
+              );
+            } else if (report.district != null &&
+                KeralaLocations.districtCenters.containsKey(report.district)) {
+              final center = KeralaLocations.districtCenters[report.district]!;
+              final random = Random(report.reportId.hashCode);
+              final latOffset = (random.nextDouble() - 0.5) * 0.04;
+              final lngOffset = (random.nextDouble() - 0.5) * 0.04;
+              latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
+            }
 
-          if (latLng != null) {
-            final heatColor = _priorityColor(report.priority);
+            if (latLng != null) {
+              final isResolved =
+                  report.status == 'resolved' || report.status == 'closed';
+              final heatColor = isResolved
+                  ? Colors.blue
+                  : _priorityColor(report.priority);
 
-            // Heat Map Overlay: Transparent circle outer glow and core
-            circles.add(
-              CircleMarker(
-                point: latLng,
-                radius: 18,
-                useRadiusInMeter: false,
-                color: heatColor.withValues(alpha: 0.18),
-                borderStrokeWidth: 0,
-              ),
-            );
-
-            circles.add(
-              CircleMarker(
-                point: latLng,
-                radius: 6,
-                useRadiusInMeter: false,
-                color: heatColor.withValues(alpha: 0.7),
-                borderStrokeWidth: 1.5,
-                borderColor: Colors.white,
-              ),
-            );
-
-            // Interactive tap overlay marker
-            markers.add(
-              Marker(
-                point: latLng,
-                width: 40,
-                height: 40,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _showIncidentMapDetails(report),
-                  child: Container(color: Colors.transparent),
+              // Heat Map Overlay: Transparent circle outer glow and core
+              circles.add(
+                CircleMarker(
+                  point: latLng,
+                  radius: 18,
+                  useRadiusInMeter: false,
+                  color: heatColor.withValues(alpha: 0.18),
+                  borderStrokeWidth: 0,
                 ),
-              ),
-            );
-          }
-        }
+              );
 
-        if (mounted) {
-          setState(() {
-            _densityCircles.clear();
-            _densityCircles.addAll(circles);
-            _mapMarkers.clear();
-            _mapMarkers.addAll(markers);
-            _lastMonthCount = reports.length;
-            _isLoading = false;
-          });
-        }
-      });
+              circles.add(
+                CircleMarker(
+                  point: latLng,
+                  radius: 6,
+                  useRadiusInMeter: false,
+                  color: heatColor.withValues(alpha: 0.7),
+                  borderStrokeWidth: 1.5,
+                  borderColor: Colors.white,
+                ),
+              );
+
+              // Interactive tap overlay marker
+              markers.add(
+                Marker(
+                  point: latLng,
+                  width: 40,
+                  height: 40,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showIncidentMapDetails(report),
+                    child: Container(color: Colors.transparent),
+                  ),
+                ),
+              );
+            }
+          }
+
+          if (mounted) {
+            setState(() {
+              _densityCircles.clear();
+              _densityCircles.addAll(circles);
+              _mapMarkers.clear();
+              _mapMarkers.addAll(markers);
+              _lastMonthCount = reports.length;
+              _isLoading = false;
+            });
+          }
+        },
+        onError: (e) {
+          if (e.toString().contains('permission-denied')) {
+            debugPrint(
+              'KeralaMap reports stream closed (auth change/signout).',
+            );
+          } else {
+            debugPrint('KeralaMap reports stream error: $e');
+          }
+        },
+      );
     } catch (e) {
       debugPrint('Failed to load home map density: $e');
       if (mounted) {

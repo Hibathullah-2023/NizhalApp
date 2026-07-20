@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../services/auth_service.dart';
-import '../services/device_ban_service.dart';
 import '../screens/shared/banned_screen.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -26,12 +25,18 @@ import '../screens/authority/authority_case_detail_screen.dart';
 
 import '../screens/shared/kerala_map_screen.dart';
 import '../screens/shared/notifications_screen.dart';
+import '../screens/shared/faq_screen.dart';
+import '../screens/admin/admin_manage_faqs_screen.dart';
 import '../screens/user/rehab_chat_screen.dart';
 import '../screens/user/rehab_centres_screen.dart';
 
 /// App router configuration using go_router
 class AppRouter {
   static final _rootNavigatorKey = GlobalKey<NavigatorState>();
+  static GlobalKey<NavigatorState> get rootNavigatorKey => _rootNavigatorKey;
+  static final _shellNavigatorKey = GlobalKey<NavigatorState>();
+  static final _adminShellNavigatorKey = GlobalKey<NavigatorState>();
+  static final _authorityShellNavigatorKey = GlobalKey<NavigatorState>();
 
   static GoRouter router(AuthService authService) {
     return GoRouter(
@@ -39,16 +44,6 @@ class AppRouter {
       initialLocation: '/splash',
       debugLogDiagnostics: true,
       redirect: (context, state) async {
-        // Check persistent device ban
-        final isBanned = await DeviceBanService.isDeviceBanned();
-        if (isBanned) {
-          if (state.matchedLocation == '/banned') return null;
-          return '/banned';
-        }
-        if (state.matchedLocation == '/banned') {
-          return '/login';
-        }
-
         final user = FirebaseAuth.instance.currentUser;
         final isOnAuthRoute =
             state.matchedLocation == '/login' ||
@@ -99,9 +94,15 @@ class AppRouter {
           path: '/notifications',
           builder: (context, state) => const NotificationsScreen(),
         ),
+        GoRoute(path: '/help', builder: (context, state) => const FaqScreen()),
+        GoRoute(
+          path: '/admin/faqs',
+          builder: (context, state) => const AdminManageFaqsScreen(),
+        ),
 
         // ─── End User Shell ───
         ShellRoute(
+          navigatorKey: _shellNavigatorKey,
           builder: (context, state, child) => UserShell(child: child),
           routes: [
             GoRoute(
@@ -139,6 +140,7 @@ class AppRouter {
 
         // ─── Admin Shell ───
         ShellRoute(
+          navigatorKey: _adminShellNavigatorKey,
           builder: (context, state, child) => AdminShell(child: child),
           routes: [
             GoRoute(
@@ -168,6 +170,7 @@ class AppRouter {
 
         // ─── Authority Shell ───
         ShellRoute(
+          navigatorKey: _authorityShellNavigatorKey,
           builder: (context, state, child) => AuthorityShell(child: child),
           routes: [
             GoRoute(

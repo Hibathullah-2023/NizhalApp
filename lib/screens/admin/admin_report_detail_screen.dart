@@ -7,11 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
 import '../../core/image_utils.dart';
+import '../../constants/app_ui_system.dart';
 import '../../models/report_model.dart';
 import '../../models/authority_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
 import '../../services/pdf_service.dart';
+import '../../widgets/full_screen_image_viewer.dart';
 
 /// Admin report detail — view case details, assign to authority, mark fake.
 /// Identity-blind: admin cannot see reporter PII unless opt-in profile is active.
@@ -54,11 +56,9 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
         mediaUrls: report.mediaUrls,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Photo metadata analysis completed successfully!'),
-            backgroundColor: Colors.green,
-          ),
+        AppToast.showSuccess(
+          context,
+          'Photo metadata analysis completed successfully!',
         );
       }
     } catch (e) {
@@ -266,11 +266,24 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(color: AppColors.divider),
                                 ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(7),
-                                  child: ImageUtils.buildReportImage(
-                                    url,
-                                    fit: BoxFit.cover,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => FullScreenImageViewer(
+                                          imageUrl: url,
+                                          filename: 'evidence_${report.reportId}_${index + 1}.jpg',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(7),
+                                    child: ImageUtils.buildReportImage(
+                                      url,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
                               );
@@ -279,39 +292,78 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                         ),
                         const SizedBox(height: 10),
 
-                        // ─── Download Evidence Button ───
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              int index = 1;
-                              for (final url in report.mediaUrls) {
-                                await ImageUtils.downloadOrShareImage(
-                                  url,
-                                  'evidence_${report.reportId}_$index.jpg',
-                                );
-                                index++;
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.download,
-                              color: AppColors.secondary,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'Download Evidence (${report.mediaUrls.length} photo${report.mediaUrls.length > 1 ? 's' : ''})',
-                              style: const TextStyle(
-                                color: AppColors.secondary,
-                                fontSize: 13,
+                        Column(
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  int index = 1;
+                                  for (final url in report.mediaUrls) {
+                                    await ImageUtils.downloadImage(
+                                      context,
+                                      url,
+                                      'evidence_${report.reportId}_$index.jpg',
+                                    );
+                                    index++;
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.download,
+                                  color: AppColors.secondary,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  'Download All Photos (${report.mediaUrls.length})',
+                                  style: const TextStyle(
+                                    color: AppColors.secondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    color: AppColors.secondary,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                ),
                               ),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                color: AppColors.secondary,
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  int index = 1;
+                                  for (final url in report.mediaUrls) {
+                                    await ImageUtils.shareImage(
+                                      context,
+                                      url,
+                                      'evidence_${report.reportId}_$index.jpg',
+                                    );
+                                    index++;
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.share,
+                                  color: AppColors.secondary,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  'Share All Photos (${report.mediaUrls.length})',
+                                  style: const TextStyle(
+                                    color: AppColors.secondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    color: AppColors.secondary,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                ),
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                          ),
+                          ],
                         ),
                         const SizedBox(height: 16),
 
@@ -835,42 +887,107 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        title: const Text('Assign to Authority'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: authorityList.length,
-            itemBuilder: (_, i) {
-              final auth = authorityList[i];
-              return ListTile(
-                leading: const Icon(Icons.badge, color: AppColors.secondary),
-                title: Text(auth.name),
-                subtitle: Text(
-                  '${auth.jurisdiction ?? 'General'} • ${auth.assignedCaseCount} cases',
+      barrierDismissible: false,
+      builder: (ctx) {
+        AuthorityModel? selectedAuth = authorityList.first;
+        bool isAssigning = false;
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surfaceContainerHigh,
+              title: const Text('Assign to Authority'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select an authority to assign this case to:',
+                    style: TextStyle(color: AppColors.onSurfaceVariant, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<AuthorityModel>(
+                    initialValue: selectedAuth,
+                    dropdownColor: AppColors.surfaceContainerHigh,
+                    decoration: const InputDecoration(
+                      labelText: 'Select Authority',
+                      prefixIcon: Icon(Icons.badge_outlined),
+                    ),
+                    items: authorityList.map((auth) {
+                      return DropdownMenuItem<AuthorityModel>(
+                        value: auth,
+                        child: Text(
+                          '${auth.name} (${auth.jurisdiction ?? 'General'} • ${auth.assignedCaseCount} cases)',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: isAssigning
+                        ? null
+                        : (val) {
+                            setDialogState(() {
+                              selectedAuth = val;
+                            });
+                          },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isAssigning ? null : () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
                 ),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final adminUid =
-                      context.read<AuthService>().currentUser?.uid ?? '';
-                  await context.read<ReportService>().assignToAuthority(
-                    reportId: report.reportId,
-                    authorityUid: auth.uid,
-                    adminUid: adminUid,
-                  );
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Assigned to ${auth.name}')),
-                    );
-                  }
-                },
-              );
-            },
-          ),
-        ),
-      ),
+                ElevatedButton(
+                  onPressed: isAssigning || selectedAuth == null
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isAssigning = true;
+                          });
+                          try {
+                            final adminUid = context.read<AuthService>().currentUser?.uid ?? '';
+                            await context.read<ReportService>().assignToAuthority(
+                                  reportId: report.reportId,
+                                  authorityUid: selectedAuth!.uid,
+                                  adminUid: adminUid,
+                                );
+                            if (ctx.mounted) {
+                              Navigator.pop(ctx);
+                              AppToast.showSuccess(ctx, 'Assigned to ${selectedAuth!.name}');
+                            }
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                isAssigning = false;
+                              });
+                              AppToast.show(
+                                ctx,
+                                message: 'Assignment failed: $e',
+                                isError: true,
+                              );
+                            }
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.onPrimary,
+                  ),
+                  child: isAssigning
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('OK'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

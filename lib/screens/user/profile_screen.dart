@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
+import '../../constants/app_ui_system.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/accessibility_service.dart';
@@ -137,7 +138,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       value: user.isAnonymous,
                       activeThumbColor: AppColors.secondary,
                       onChanged: (val) async {
-                        await authService.toggleAnonymity(val);
+                        try {
+                          await authService.toggleAnonymity(val);
+                          if (context.mounted) {
+                            AppToast.showSuccess(
+                              context,
+                              val
+                                  ? 'Anonymous Mode activated. Your profile information is now hidden.'
+                                  : 'Anonymous Mode deactivated. Your profile is visible.',
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            AppToast.show(
+                              context,
+                              message: 'Failed to update Anonymity Mode: $e',
+                              isError: true,
+                            );
+                          }
+                        }
                       },
                     ),
                   ),
@@ -189,6 +208,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 8),
                 _SettingCard(
+                  icon: Icons.help_outline,
+                  title: 'Help Center & FAQ',
+                  onTap: () => context.push('/help'),
+                ),
+                const SizedBox(height: 8),
+                if (user.role == 'admin') ...[
+                  _SettingCard(
+                    icon: Icons.question_answer_outlined,
+                    title: 'Manage FAQs',
+                    subtitle: 'Add, edit, or delete FAQ articles',
+                    onTap: () => context.push('/admin/faqs'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                _SettingCard(
                   icon: Icons.description_outlined,
                   title: 'Terms & Conditions',
                   onTap: () => context.push('/terms'),
@@ -231,130 +265,212 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showChangePasswordDialog(BuildContext context) {
-    final currentPwController = TextEditingController();
-    final newPwController = TextEditingController();
-    final confirmPwController = TextEditingController();
-
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        title: const Text('Change Password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: currentPwController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Current Password'),
+      barrierDismissible: false,
+      builder: (context) => const ChangePasswordDialog(),
+    );
+  }
+}
+
+class ChangePasswordDialog extends StatefulWidget {
+  const ChangePasswordDialog({super.key});
+
+  @override
+  State<ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<ChangePasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _currentPwController = TextEditingController();
+  final _newPwController = TextEditingController();
+  final _confirmPwController = TextEditingController();
+
+  bool _obscureCurrent = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _currentPwController.dispose();
+    _newPwController.dispose();
+    _confirmPwController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Change Password'),
+      content: SizedBox(
+        width: 320,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Verify your current password to set a new one.',
+                  style: TextStyle(
+                    color: AppColors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _currentPwController,
+                  obscureText: _obscureCurrent,
+                  decoration: InputDecoration(
+                    labelText: 'Current Password',
+                    prefixIcon: const Icon(Icons.lock_open_outlined),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureCurrent
+                            ? Icons.visibility_off
+                            : Icons.visibility,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscureCurrent = !_obscureCurrent;
+                        });
+                      },
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.isEmpty) {
+                      return 'Please enter current password';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _newPwController,
+                  obscureText: _obscureNew,
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureNew ? Icons.visibility_off : Icons.visibility,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscureNew = !_obscureNew;
+                        });
+                      },
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.isEmpty) {
+                      return 'Please enter new password';
+                    }
+                    if (val.length < 8) {
+                      return 'Must be at least 8 characters';
+                    }
+                    if (val.contains(' ')) {
+                      return 'Must not contain spaces';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _confirmPwController,
+                  obscureText: _obscureConfirm,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm New Password',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureConfirm
+                            ? Icons.visibility_off
+                            : Icons.visibility,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscureConfirm = !_obscureConfirm;
+                        });
+                      },
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.isEmpty) {
+                      return 'Please confirm new password';
+                    }
+                    if (val != _newPwController.text) {
+                      return 'Passwords do not match';
+                    }
+                    return null;
+                  },
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: newPwController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'New Password'),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: confirmPwController,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Confirm New Password',
-              ),
-            ),
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (currentPwController.text.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Please enter current password',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-                return;
-              }
-              if (newPwController.text.length < 8) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'New password must be at least 8 characters',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-                return;
-              }
-              if (newPwController.text.contains(' ')) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'New password must not contain spaces',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-                return;
-              }
-              if (newPwController.text != confirmPwController.text) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Passwords do not match',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
-                return;
-              }
-              try {
-                await context.read<AuthService>().updatePassword(
-                  currentPassword: currentPwController.text,
-                  newPassword: newPwController.text,
-                );
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Password updated!',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  final msg = e.toString().replaceAll('Exception: ', '');
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        msg,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Update'),
-          ),
-        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: _isLoading ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isLoading
+              ? null
+              : () async {
+                  if (!_formKey.currentState!.validate()) return;
+
+                  setState(() {
+                    _isLoading = true;
+                  });
+
+                  try {
+                    final navigator = Navigator.of(context);
+                    await context.read<AuthService>().updatePassword(
+                      currentPassword: _currentPwController.text,
+                      newPassword: _newPwController.text,
+                    );
+                    if (context.mounted) {
+                      navigator.pop();
+                      AppToast.showSuccess(
+                        context,
+                        'Password updated successfully!',
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      setState(() {
+                        _isLoading = false;
+                      });
+                      final msg = e.toString().replaceAll('Exception: ', '');
+                      AppToast.show(context, message: msg, isError: true);
+                    }
+                  }
+                },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+          ),
+          child: _isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Update'),
+        ),
+      ],
     );
   }
 }

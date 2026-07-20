@@ -13,9 +13,14 @@ class ReportModel {
   final String status;
   final GeoPoint? location;
   final String? locationAddress;
+  final String? landmark;
   final String? city;
   final String? district;
   final String? pincode;
+  final String? state;
+  final String? taluk;
+  final String? village;
+  final String? ward;
   final String? assignedAuthorityUid;
   final String? assignedBy; // admin UID or 'SYSTEM'
   final DateTime createdAt;
@@ -37,9 +42,14 @@ class ReportModel {
     this.status = 'submitted',
     this.location,
     this.locationAddress,
+    this.landmark,
     this.city,
     this.district,
     this.pincode,
+    this.state,
+    this.taluk,
+    this.village,
+    this.ward,
     this.assignedAuthorityUid,
     this.assignedBy,
     required this.createdAt,
@@ -72,9 +82,14 @@ class ReportModel {
       status: data['status'] ?? 'submitted',
       location: data['location'] as GeoPoint?,
       locationAddress: data['locationAddress'],
+      landmark: data['landmark'],
       city: data['city'],
       district: data['district'],
       pincode: data['pincode'],
+      state: data['state'],
+      taluk: data['taluk'],
+      village: data['village'],
+      ward: data['ward'],
       assignedAuthorityUid: data['assignedAuthorityUid'],
       assignedBy: data['assignedBy'],
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
@@ -99,9 +114,14 @@ class ReportModel {
       'status': status,
       'location': location,
       'locationAddress': locationAddress,
+      'landmark': landmark,
       'city': city,
       'district': district,
       'pincode': pincode,
+      'state': state,
+      'taluk': taluk,
+      'village': village,
+      'ward': ward,
       'assignedAuthorityUid': assignedAuthorityUid,
       'assignedBy': assignedBy,
       'createdAt': Timestamp.fromDate(createdAt),
@@ -126,9 +146,14 @@ class ReportModel {
     String? status,
     GeoPoint? location,
     String? locationAddress,
+    String? landmark,
     String? city,
     String? district,
     String? pincode,
+    String? state,
+    String? taluk,
+    String? village,
+    String? ward,
     String? assignedAuthorityUid,
     String? assignedBy,
     DateTime? createdAt,
@@ -150,9 +175,14 @@ class ReportModel {
       status: status ?? this.status,
       location: location ?? this.location,
       locationAddress: locationAddress ?? this.locationAddress,
+      landmark: landmark ?? this.landmark,
       city: city ?? this.city,
       district: district ?? this.district,
       pincode: pincode ?? this.pincode,
+      state: state ?? this.state,
+      taluk: taluk ?? this.taluk,
+      village: village ?? this.village,
+      ward: ward ?? this.ward,
       assignedAuthorityUid: assignedAuthorityUid ?? this.assignedAuthorityUid,
       assignedBy: assignedBy ?? this.assignedBy,
       createdAt: createdAt ?? this.createdAt,

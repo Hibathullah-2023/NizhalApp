@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/app_constants.dart';
 import '../constants/app_colors.dart';
+import '../router/app_router.dart';
 
 /// Service to handle Firebase Cloud Messaging (FCM) push notifications and
 /// real-time in-app notification popups.
@@ -60,7 +61,7 @@ class NotificationService {
             final title = data['title'] ?? 'New Alert';
             final body = data['body'] ?? '';
             if (context.mounted) {
-              _showPopup(context, title, body);
+              _showPopup(context, title, body, reportId: data['reportId'], role: role);
             }
           }
         }
@@ -74,7 +75,26 @@ class NotificationService {
     _notifSubscription = null;
   }
 
-  static void _showPopup(BuildContext context, String title, String body) {
+  static void _navigateToReport(String reportId, String role) {
+    final context = AppRouter.rootNavigatorKey.currentState?.context;
+    if (context == null) return;
+
+    if (role == AppConstants.roleAdmin) {
+      context.push('/admin/report/$reportId');
+    } else if (role == AppConstants.roleAuthority) {
+      context.push('/authority/case/$reportId');
+    } else {
+      context.push('/track/$reportId');
+    }
+  }
+
+  static void _showPopup(
+    BuildContext context,
+    String title,
+    String body, {
+    String? reportId,
+    required String role,
+  }) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -110,18 +130,24 @@ class NotificationService {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              context.push('/notifications');
+              if (reportId != null) {
+                _navigateToReport(reportId, role);
+              } else {
+                context.push('/notifications');
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.secondary,
               foregroundColor: AppColors.onSecondary,
             ),
-            child: const Text('View Center'),
+            child: Text(reportId != null ? 'View Details' : 'View Center'),
           ),
         ],
       ),
     );
   }
+
+  static StreamSubscription<RemoteMessage>? _onMessageOpenedAppSubscription;
 
   /// Initialize FCM, request permissions, and set up message handlers.
   Future<void> initialize(String userUid, String role) async {
@@ -171,9 +197,27 @@ class NotificationService {
         });
 
         // 6. Handle notification click when app is in background but opened
-        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-          if (kDebugMode) {
-            print('Notification clicked: ${message.data}');
+        await _onMessageOpenedAppSubscription?.cancel();
+        _onMessageOpenedAppSubscription =
+            FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+              if (kDebugMode) {
+                print('Notification clicked: ${message.data}');
+              }
+              final reportId = message.data['reportId'] as String?;
+              if (reportId != null) {
+                _navigateToReport(reportId, role);
+              }
+            });
+
+        // 7. Handle initial message when app is launched from terminated state
+        _fcm.getInitialMessage().then((RemoteMessage? message) {
+          if (message != null) {
+            final reportId = message.data['reportId'] as String?;
+            if (reportId != null) {
+              Future.delayed(const Duration(milliseconds: 1000), () {
+                _navigateToReport(reportId, role);
+              });
+            }
           }
         });
       }
@@ -205,6 +249,10 @@ class NotificationService {
 
   /// Subscribe user to topics based on role.
   Future<void> _subscribeToRoleTopics(String role) async {
+    if (kIsWeb) {
+      debugPrint('FCM topic subscriptions are not supported on the web.');
+      return;
+    }
     try {
       try {
         await _fcm.unsubscribeFromTopic('admins');
@@ -237,6 +285,10 @@ class NotificationService {
       }
     } catch (e) {
       debugPrint('Error clearing token on logout: $e');
+    }
+    if (kIsWeb) {
+      debugPrint('FCM topic unsubscriptions are not supported on the web.');
+      return;
     }
     try {
       await _fcm.unsubscribeFromTopic('admins');

@@ -199,7 +199,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             initialValue: _statusFilter,
                             dropdownColor: AppColors.surfaceContainerHigh,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontSize: 12,
                             ),
                             decoration: const InputDecoration(
@@ -228,7 +228,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: s,
                                   child: Text(
                                     s.replaceAll('_', ' ').toUpperCase(),
-                                    style: const TextStyle(color: Colors.white),
+                                    style: const TextStyle(color: AppColors.onSurface),
                                   ),
                                 );
                               }),
@@ -246,7 +246,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             initialValue: _priorityFilter,
                             dropdownColor: AppColors.surfaceContainerHigh,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontSize: 12,
                             ),
                             decoration: const InputDecoration(
@@ -275,7 +275,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: p,
                                   child: Text(
                                     p.toUpperCase(),
-                                    style: const TextStyle(color: Colors.white),
+                                    style: const TextStyle(color: AppColors.onSurface),
                                   ),
                                 );
                               }),
@@ -297,7 +297,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             initialValue: _categoryFilter,
                             dropdownColor: AppColors.surfaceContainerHigh,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontSize: 12,
                             ),
                             decoration: const InputDecoration(
@@ -326,7 +326,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: c,
                                   child: Text(
                                     AppConstants.categoryLabels[c] ?? c,
-                                    style: const TextStyle(color: Colors.white),
+                                    style: const TextStyle(color: AppColors.onSurface),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 );
@@ -345,7 +345,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             initialValue: _districtFilter,
                             dropdownColor: AppColors.surfaceContainerHigh,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontSize: 12,
                             ),
                             decoration: const InputDecoration(
@@ -374,7 +374,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: d,
                                   child: Text(
                                     d,
-                                    style: const TextStyle(color: Colors.white),
+                                    style: const TextStyle(color: AppColors.onSurface),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 );

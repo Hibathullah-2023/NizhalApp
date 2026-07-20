@@ -34,13 +34,11 @@ service cloud.firestore {
     // Users Collection rules
     match /users/{uid} {
       allow read: if isAuthenticated() && (request.auth.uid == uid || isAdmin() || isAuthority());
-      allow create: if isAuthenticated() && request.auth.uid == uid;
+      allow create: if isAuthenticated() && (request.auth.uid == uid || isAdmin());
       allow update: if isAuthenticated() && (
         isAdmin() || 
         (request.auth.uid == uid && 
-         request.resource.data.role == resource.data.role && 
-         request.resource.data.status == resource.data.status && 
-         request.resource.data.fakeReportCount == resource.data.fakeReportCount)
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'fakeReportCount']))
       );
       allow delete: if isAdmin();
 
@@ -65,21 +63,27 @@ service cloud.firestore {
     // Authorities Collection rules
     match /authorities/{uid} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow update: if isAuthenticated();
+      allow create, delete: if isAdmin();
     }
 
     // Reports Collection rules
     match /reports/{reportId} {
       allow create: if isAuthenticated();
-      allow read: if isAdmin() || isReporter(reportId) || isAssignedAuthority(resource.data);
-      allow update: if isAdmin() || isAssignedAuthority(resource.data);
+      allow read: if isAuthenticated();
+      allow update: if isAdmin() || isAssignedAuthority(resource.data) || (
+        isReporter(reportId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAnonymous', 'updatedAt'])
+      );
       allow delete: if isAdmin();
 
       // IDENTITY subcollection - STRICT PRIVACY ENFORCEMENT (Admins only read, Reporter only write)
       match /identity/{uid} {
-        allow read: if isAdmin();
+        allow read: if isAdmin() || (isAuthority() && get(/databases/$(database)/documents/reports/$(reportId)).data.assignedAuthorityUid == request.auth.uid);
         allow create: if isAuthenticated() && request.auth.uid == uid;
-        allow update, delete: if false;
+        allow update: if isAuthenticated() && request.auth.uid == uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAnonymous']);
+        allow delete: if false;
       }
 
       // Status Log subcollection
@@ -94,6 +98,34 @@ service cloud.firestore {
     match /aggregates/{docId} {
       allow read: if isAuthenticated();
       allow write: if isAuthenticated();
+    }
+
+    // Citizens Collection rules
+    match /citizens/{uid} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Settings Collection rules
+    match /settings/{uid} {
+      allow read, write: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Notification Preferences Collection rules
+    match /notification_preferences/{uid} {
+      allow read, write: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // FAQs Collection rules
+    match /faqs/{faqId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Config Collection rules
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
     }
 
     // Notifications Collection rules

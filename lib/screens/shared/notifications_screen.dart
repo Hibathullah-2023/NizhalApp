@@ -95,7 +95,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   .snapshots()
             : FirebaseFirestore.instance
                   .collection('notifications')
-                  .where('target', isEqualTo: _userUid)
+                  .where('target', whereIn: [_userUid ?? '', 'all'])
                   .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -124,19 +124,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             return false;
           }).toList();
 
-          if (_userRole != AppConstants.roleAdmin &&
-              _userRole != AppConstants.roleAuthority) {
-            myNotifications.sort((a, b) {
-              final aTime =
-                  (a.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
-              final bTime =
-                  (b.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
-              if (aTime == null && bTime == null) return 0;
-              if (aTime == null) return 1;
-              if (bTime == null) return -1;
-              return bTime.compareTo(aTime);
-            });
-          }
+          // Sort all notifications by timestamp descending
+          myNotifications.sort((a, b) {
+            final aTime =
+                (a.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
+            final bTime =
+                (b.data() as Map<String, dynamic>)['timestamp'] as Timestamp?;
+            if (aTime == null && bTime == null) return 0;
+            if (aTime == null) return 1;
+            if (bTime == null) return -1;
+            return bTime.compareTo(aTime);
+          });
 
           if (myNotifications.isEmpty) {
             return Center(

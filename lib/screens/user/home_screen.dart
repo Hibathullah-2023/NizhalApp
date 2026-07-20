@@ -9,7 +9,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
-
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
@@ -147,6 +148,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() {
                   _currentDistrict = district;
                 });
+                SharedPreferences.getInstance().then((prefs) {
+                  prefs.setString('cached_district', district);
+                });
               }
               break;
             }
@@ -156,10 +160,117 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  Future<void> _loadCachedDistrict() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedDist = prefs.getString('cached_district');
+      if (cachedDist != null && mounted) {
+        setState(() {
+          _currentDistrict = cachedDist;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadCachedIncidentDensity() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedJson = prefs.getString('cached_incident_reports');
+      if (cachedJson != null) {
+        final List<dynamic> list = json.decode(cachedJson);
+        final List<CircleMarker> circles = [];
+        final List<Marker> markers = [];
+
+        for (final item in list) {
+          final lat = item['lat'] as double?;
+          final lng = item['lng'] as double?;
+          if (lat == null || lng == null) continue;
+
+          final latLng = LatLng(lat, lng);
+          final priority = item['priority'] as String? ?? 'low';
+          final status = item['status'] as String? ?? 'submitted';
+          final reportId = item['id'] as String? ?? '';
+          final district = item['district'] as String?;
+          final category = item['category'] as String? ?? 'other';
+
+          final isResolved = status == 'resolved' || status == 'closed';
+          final heatColor = isResolved ? Colors.blue : _priorityColor(priority);
+
+          circles.add(
+            CircleMarker(
+              point: latLng,
+              radius: 18,
+              useRadiusInMeter: false,
+              color: heatColor.withValues(alpha: 0.18),
+              borderStrokeWidth: 0,
+            ),
+          );
+
+          circles.add(
+            CircleMarker(
+              point: latLng,
+              radius: 6,
+              useRadiusInMeter: false,
+              color: heatColor.withValues(alpha: 0.7),
+              borderStrokeWidth: 1.5,
+              borderColor: Colors.white,
+            ),
+          );
+
+          final dummyReport = ReportModel(
+            reportId: reportId,
+            anonymousId: 'NX-0000',
+            description: '',
+            category: category,
+            priority: priority,
+            status: status,
+            district: district,
+            location: GeoPoint(lat, lng),
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
+
+          markers.add(
+            Marker(
+              point: latLng,
+              width: 40,
+              height: 40,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _showIncidentMapDetails(dummyReport),
+                child: Icon(
+                  Icons.location_on,
+                  color: heatColor,
+                  size: 30,
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (mounted) {
+          setState(() {
+            _densityCircles.clear();
+            _densityCircles.addAll(circles);
+            _mapMarkers.clear();
+            _mapMarkers.addAll(markers);
+            _lastMonthCount = list.length;
+            _isMapLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading cached incident density: $e');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _detectCurrentDistrict().then((_) => _loadIncidentDensity());
+    _loadCachedDistrict();
+    _loadCachedIncidentDensity();
+    _loadIncidentDensity();
+    _detectCurrentDistrict();
   }
 
   @override
@@ -191,85 +302,119 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       await _reportsSubscription?.cancel();
-      _reportsSubscription = reportService.allReportsStream().listen((
-        reportsList,
-      ) {
-        final oneMonthAgo = DateTime.now().subtract(const Duration(days: 30));
-        final reports = reportsList
-            .where((r) => r.createdAt.isAfter(oneMonthAgo))
-            .toList();
+      final oneMonthAgo = DateTime.now().subtract(const Duration(days: 30));
+      _reportsSubscription = reportService
+          .allReportsStream(createdAfter: oneMonthAgo)
+          .listen(
+            (reportsList) {
+              final reports = reportsList;
 
-        final List<CircleMarker> circles = [];
-        final List<Marker> markers = [];
+              final List<CircleMarker> circles = [];
+              final List<Marker> markers = [];
+              final List<Map<String, dynamic>> cacheList = [];
 
-        for (final report in reports) {
-          LatLng? latLng;
-          if (report.location != null) {
-            latLng = LatLng(
-              report.location!.latitude,
-              report.location!.longitude,
-            );
-          } else if (report.district != null &&
-              KeralaLocations.districtCenters.containsKey(report.district)) {
-            final center = KeralaLocations.districtCenters[report.district]!;
-            final random = Random(report.reportId.hashCode);
-            final latOffset = (random.nextDouble() - 0.5) * 0.04;
-            final lngOffset = (random.nextDouble() - 0.5) * 0.04;
-            latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
-          }
+              for (final report in reports) {
+                LatLng? latLng;
+                if (report.location != null) {
+                  latLng = LatLng(
+                    report.location!.latitude,
+                    report.location!.longitude,
+                  );
+                } else if (report.district != null &&
+                    KeralaLocations.districtCenters.containsKey(
+                      report.district,
+                    )) {
+                  final center =
+                      KeralaLocations.districtCenters[report.district]!;
+                  final random = Random(report.reportId.hashCode);
+                  final latOffset = (random.nextDouble() - 0.5) * 0.04;
+                  final lngOffset = (random.nextDouble() - 0.5) * 0.04;
+                  latLng = LatLng(center[0] + latOffset, center[1] + lngOffset);
+                }
 
-          if (latLng != null) {
-            final heatColor = _priorityColor(report.priority);
+                if (latLng != null) {
+                  final isResolved =
+                      report.status == 'resolved' || report.status == 'closed';
+                  final heatColor = isResolved
+                      ? Colors.blue
+                      : _priorityColor(report.priority);
 
-            // Heat Map Overlay: Transparent circle outer glow and core
-            circles.add(
-              CircleMarker(
-                point: latLng,
-                radius: 18,
-                useRadiusInMeter: false,
-                color: heatColor.withValues(alpha: 0.18),
-                borderStrokeWidth: 0,
-              ),
-            );
+                  // Heat Map Overlay: Transparent circle outer glow and core
+                  circles.add(
+                    CircleMarker(
+                      point: latLng,
+                      radius: 18,
+                      useRadiusInMeter: false,
+                      color: heatColor.withValues(alpha: 0.18),
+                      borderStrokeWidth: 0,
+                    ),
+                  );
 
-            circles.add(
-              CircleMarker(
-                point: latLng,
-                radius: 6,
-                useRadiusInMeter: false,
-                color: heatColor.withValues(alpha: 0.7),
-                borderStrokeWidth: 1.5,
-                borderColor: Colors.white,
-              ),
-            );
+                  circles.add(
+                    CircleMarker(
+                      point: latLng,
+                      radius: 6,
+                      useRadiusInMeter: false,
+                      color: heatColor.withValues(alpha: 0.7),
+                      borderStrokeWidth: 1.5,
+                      borderColor: Colors.white,
+                    ),
+                  );
 
-            // Interactive tap overlay marker
-            markers.add(
-              Marker(
-                point: latLng,
-                width: 40,
-                height: 40,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _showIncidentMapDetails(report),
-                  child: Container(color: Colors.transparent),
-                ),
-              ),
-            );
-          }
-        }
+                  // Interactive tap overlay marker
+                  markers.add(
+                    Marker(
+                      point: latLng,
+                      width: 40,
+                      height: 40,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _showIncidentMapDetails(report),
+                        child: Icon(
+                          Icons.location_on,
+                          color: heatColor,
+                          size: 30,
+                        ),
+                      ),
+                    ),
+                  );
 
-        if (mounted) {
-          setState(() {
-            _densityCircles.clear();
-            _densityCircles.addAll(circles);
-            _mapMarkers.clear();
-            _mapMarkers.addAll(markers);
-            _lastMonthCount = reports.length;
-            _isMapLoading = false;
-          });
-        }
-      });
+                  cacheList.add({
+                    'lat': latLng.latitude,
+                    'lng': latLng.longitude,
+                    'priority': report.priority,
+                    'status': report.status,
+                    'id': report.reportId,
+                    'district': report.district,
+                    'category': report.category,
+                  });
+                }
+              }
+
+              if (mounted) {
+                setState(() {
+                  _densityCircles.clear();
+                  _densityCircles.addAll(circles);
+                  _mapMarkers.clear();
+                  _mapMarkers.addAll(markers);
+                  _lastMonthCount = reports.length;
+                  _isMapLoading = false;
+                });
+              }
+
+              // Update cache
+              SharedPreferences.getInstance().then((prefs) {
+                prefs.setString('cached_incident_reports', json.encode(cacheList));
+              });
+            },
+            onError: (e) {
+              if (e.toString().contains('permission-denied')) {
+                debugPrint('Home reports stream closed (auth change/signout).');
+              } else {
+                debugPrint('Home reports stream error: $e');
+              }
+            },
+          );
     } catch (e) {
       debugPrint('Failed to load home map density: $e');
       if (mounted) {
@@ -499,8 +644,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _makeCall(String phone) async {
     final Uri url = Uri(scheme: 'tel', path: phone);
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url);
+    try {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open phone dialer: $e')),
+        );
+      }
     }
   }
 
@@ -553,6 +704,10 @@ class _HomeScreenState extends State<HomeScreen> {
           StreamBuilder<QuerySnapshot>(
             stream: FirebaseFirestore.instance
                 .collection('notifications')
+                .where(
+                  'target',
+                  whereIn: [authService.currentUser?.uid ?? '', 'all'],
+                )
                 .snapshots(),
             builder: (context, snapshot) {
               final uid = authService.currentUser?.uid;
@@ -628,29 +783,36 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(16),
                 child: Stack(
                   children: [
-                    FlutterMap(
-                      mapController: _mapController,
-                      options: MapOptions(
-                        initialCenter: _keralaCenter,
-                        initialZoom: 7.6,
-                        maxZoom: 13.0,
-                        minZoom: 7.4,
-                        cameraConstraint: CameraConstraint.contain(
-                          bounds: LatLngBounds(
-                            const LatLng(8.1, 74.8),
-                            const LatLng(12.9, 77.6),
+                    GestureDetector(
+                      onScaleStart: (_) {},
+                      onScaleUpdate: (_) {},
+                      child: FlutterMap(
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCenter: _keralaCenter,
+                          initialZoom: 7.6,
+                          maxZoom: 13.0,
+                          minZoom: 7.4,
+                          interactionOptions: const InteractionOptions(
+                            flags: InteractiveFlag.all,
+                          ),
+                          cameraConstraint: CameraConstraint.contain(
+                            bounds: LatLngBounds(
+                              const LatLng(8.1, 74.8),
+                              const LatLng(12.9, 77.6),
+                            ),
                           ),
                         ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+                            userAgentPackageName: 'org.nizhal.app',
+                          ),
+                          CircleLayer(circles: _densityCircles),
+                          MarkerLayer(markers: _mapMarkers),
+                        ],
                       ),
-                      children: [
-                        TileLayer(
-                          urlTemplate:
-                              'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-                          userAgentPackageName: 'org.nizhal.app',
-                        ),
-                        CircleLayer(circles: _densityCircles),
-                        MarkerLayer(markers: _mapMarkers),
-                      ],
                     ),
                     if (_isMapLoading)
                       const Center(child: CircularProgressIndicator()),
@@ -732,11 +894,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _StatChip(
-                          label: 'Solved',
-                          value: '$resolvedReports',
-                          icon: Icons.check_circle_outline,
-                          color: AppColors.tertiary,
+                        child: StreamBuilder<int>(
+                          stream: reportService.resolvedReportsCountStream(),
+                          builder: (context, resolvedSnapshot) {
+                            final resolvedCount =
+                                resolvedSnapshot.data ?? resolvedReports;
+                            return _StatChip(
+                              label: 'Solved',
+                              value: '$resolvedCount',
+                              icon: Icons.check_circle_outline,
+                              color: AppColors.tertiary,
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 8),

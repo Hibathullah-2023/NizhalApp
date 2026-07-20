@@ -311,6 +311,37 @@ class AppModal extends StatelessWidget {
 class AppToast {
   AppToast._();
 
+  static void showSuccess(BuildContext context, String message) {
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    scaffoldMessenger.clearSnackBars();
+    scaffoldMessenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: Color(0xFF15803D), width: 2),
+        ),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF15803D), size: 20),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: const Color(0xFF15803D),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
   static void show(
     BuildContext context, {
     required String message,

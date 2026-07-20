@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:go_router/go_router.dart';
 import '../../constants/app_colors.dart';
 
-/// Screen displayed when the user's device has been banned due to repeated fake reporting.
+/// Screen displayed when the user's account has been banned due to repeated fake reporting.
 class BannedScreen extends StatelessWidget {
   const BannedScreen({super.key});
 
@@ -43,7 +45,7 @@ class BannedScreen extends StatelessWidget {
                     ),
                   ),
                   child: const Text(
-                    'This device has been permanently banned from the Nizhal platform.\n\n'
+                    'Your account has been permanently banned from the Nizhal platform.\n\n'
                     'Reason: Multiple violations of Nizhal Anti-Drug Reporting Guidelines (submitting false or fabricated incident reports).\n\n'
                     'Under Section 182 of the Indian Penal Code, providing false information to public servants is a punishable offense.',
                     textAlign: TextAlign.center,
@@ -55,11 +57,29 @@ class BannedScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 32),
-                Text(
-                  'Device ID signature recorded.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    try {
+                      await FirebaseAuth.instance.signOut();
+                    } catch (_) {}
+                    if (context.mounted) {
+                      context.go('/login');
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.logout, color: Colors.white),
+                  label: const Text(
+                    'Back to Login',
+                    style: TextStyle(color: Colors.white),
                   ),
                 ),
               ],

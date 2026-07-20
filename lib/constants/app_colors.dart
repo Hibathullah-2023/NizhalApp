@@ -46,13 +46,13 @@ class AppColors {
   static const Color surfaceContainerHighest = Color(0xFFCBD5E1);
   static const Color surfaceVariant = Color(0xFFF1F5F9);
 
-  static const Color onSurface = Color(0xFF1F2937); // Primary Text
-  static const Color onSurfaceVariant = Color(0xFF64748B); // Secondary Text
-  static const Color onBackground = Color(0xFF1F2937);
+  static const Color onSurface = Color(0xFF0F172A); // Primary Text
+  static const Color onSurfaceVariant = Color(0xFF334155); // Secondary Text
+  static const Color onBackground = Color(0xFF0F172A);
   static const Color background = Color(0xFFF8FAFC); // Background
 
   // ─── Outline ───
-  static const Color outline = Color(0xFF64748B);
+  static const Color outline = Color(0xFF475569);
   static const Color outlineVariant = Color(0xFFDCE5F2); // Border
 
   // ─── Inverse ───

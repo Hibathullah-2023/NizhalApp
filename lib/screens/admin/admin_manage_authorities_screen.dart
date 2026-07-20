@@ -21,6 +21,7 @@ class _AdminManageAuthoritiesScreenState
     extends State<AdminManageAuthoritiesScreen> {
   String? _jurisdictionFilter;
   String? _specializationFilter;
+  String? _assignmentFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -33,12 +34,16 @@ class _AdminManageAuthoritiesScreenState
       ),
       body: Column(
         children: [
-          // ─── Inline Filters for Jurisdiction & Specialization ───
+          // ─── Inline Filters for Jurisdiction, Specialization, Assignment ───
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.start,
               children: [
-                Expanded(
+                SizedBox(
+                  width: 145,
                   child: DropdownButtonFormField<String>(
                     initialValue: _jurisdictionFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
@@ -58,7 +63,7 @@ class _AdminManageAuthoritiesScreenState
                       const DropdownMenuItem<String>(
                         value: null,
                         child: Text(
-                          'All Jurisdictions',
+                          'All Districts',
                           style: TextStyle(color: AppColors.onSurfaceVariant),
                         ),
                       ),
@@ -79,8 +84,8 @@ class _AdminManageAuthoritiesScreenState
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
+                SizedBox(
+                  width: 145,
                   child: DropdownButtonFormField<String>(
                     initialValue: _specializationFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
@@ -100,7 +105,7 @@ class _AdminManageAuthoritiesScreenState
                       const DropdownMenuItem<String>(
                         value: null,
                         child: Text(
-                          'All Specializations',
+                          'All Roles',
                           style: TextStyle(color: AppColors.onSurfaceVariant),
                         ),
                       ),
@@ -129,6 +134,53 @@ class _AdminManageAuthoritiesScreenState
                     onChanged: (val) {
                       setState(() {
                         _specializationFilter = val;
+                      });
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 145,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _assignmentFilter,
+                    dropdownColor: AppColors.surfaceContainerHigh,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: const InputDecoration(
+                      labelText: 'Assignment',
+                      labelStyle: TextStyle(
+                        color: AppColors.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem<String>(
+                        value: null,
+                        child: Text(
+                          'All Assignment',
+                          style: TextStyle(color: AppColors.onSurfaceVariant),
+                        ),
+                      ),
+                      DropdownMenuItem<String>(
+                        value: 'assigned',
+                        child: Text(
+                          'Assigned (Active)',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      DropdownMenuItem<String>(
+                        value: 'unassigned',
+                        child: Text(
+                          'Unassigned (No Cases)',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      setState(() {
+                        _assignmentFilter = val;
                       });
                     },
                   ),
@@ -162,6 +214,15 @@ class _AdminManageAuthoritiesScreenState
                   if (_specializationFilter != null &&
                       auth.specialization != _specializationFilter) {
                     return false;
+                  }
+                  if (_assignmentFilter != null) {
+                    final isAssigned = auth.assignedCaseCount > 0;
+                    if (_assignmentFilter == 'assigned' && !isAssigned) {
+                      return false;
+                    }
+                    if (_assignmentFilter == 'unassigned' && isAssigned) {
+                      return false;
+                    }
                   }
                   return true;
                 }).toList();

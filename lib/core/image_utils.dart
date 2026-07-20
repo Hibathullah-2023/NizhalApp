@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
+import '../utils/platform_helper.dart';
+import '../constants/app_ui_system.dart';
 
 /// Utility helpers for working with report images.
 ///
@@ -79,12 +81,12 @@ class ImageUtils {
     );
   }
 
-  /// Download or share a report photo (supports both data URIs and Firebase Storage URLs)
-  static Future<void> downloadOrShareImage(String url, String filename) async {
+  /// Download a report photo (supports both data URIs and Firebase Storage URLs)
+  static Future<void> downloadImage(BuildContext context, String url, String filename) async {
     try {
-      Uint8List bytes;
+      String dataUri;
       if (isDataUri(url)) {
-        bytes = dataUriToBytes(url);
+        dataUri = url;
       } else {
         final response = await http.get(Uri.parse(url));
         if (response.statusCode != 200) {
@@ -92,18 +94,50 @@ class ImageUtils {
             'Failed to download image (status: ${response.statusCode})',
           );
         }
-        bytes = response.bodyBytes;
+        dataUri = bytesToDataUri(response.bodyBytes);
       }
 
-      final xFile = XFile.fromData(
-        bytes,
-        mimeType: 'image/jpeg',
-        name: filename,
-      );
-
-      await Share.shareXFiles([xFile], subject: 'Evidence Photo - $filename');
+      if (context.mounted) {
+        downloadWebFile(context, dataUri, filename);
+      }
     } catch (e) {
-      debugPrint('Error downloading/sharing image: $e');
+      if (context.mounted) {
+        AppToast.show(context, message: 'Download failed: $e', isError: true);
+      }
+    }
+  }
+
+  /// Share a report photo (supports both data URIs and Firebase Storage URLs)
+  static Future<void> shareImage(BuildContext context, String url, String filename) async {
+    try {
+      if (kIsWeb) {
+        shareWebFile(context, url, filename);
+      } else {
+        Uint8List bytes;
+        if (isDataUri(url)) {
+          bytes = dataUriToBytes(url);
+        } else {
+          final response = await http.get(Uri.parse(url));
+          if (response.statusCode != 200) {
+            throw Exception(
+              'Failed to download image (status: ${response.statusCode})',
+            );
+          }
+          bytes = response.bodyBytes;
+        }
+
+        final xFile = XFile.fromData(
+          bytes,
+          mimeType: 'image/jpeg',
+          name: filename,
+        );
+
+        await Share.shareXFiles([xFile], subject: 'Evidence Photo - $filename');
+      }
+    } catch (e) {
+      if (context.mounted) {
+        AppToast.show(context, message: 'Share failed: $e', isError: true);
+      }
     }
   }
 }

@@ -52,9 +52,14 @@ class ReportService {
     required String category,
     GeoPoint? location,
     String? locationAddress,
+    String? landmark,
     String? city,
     String? district,
     String? pincode,
+    String? state,
+    String? taluk,
+    String? village,
+    String? ward,
     List<String> mediaUrls = const [],
     Map<String, dynamic>? photoAnalysis,
     String? pregeneratedReportId,
@@ -94,9 +99,14 @@ class ReportService {
       status: initialStatus,
       location: location,
       locationAddress: locationAddress,
+      landmark: landmark,
       city: city,
       district: district,
       pincode: pincode,
+      state: state,
+      taluk: taluk,
+      village: village,
+      ward: ward,
       assignedAuthorityUid: assignedAuthorityUid,
       assignedBy: assignedBy,
       createdAt: now,
@@ -244,10 +254,18 @@ class ReportService {
     String? categoryFilter,
     String? priorityFilter,
     String? districtFilter,
+    DateTime? createdAfter,
   }) {
-    return _firestore
-        .collection(AppConstants.reportsCollection)
-        .orderBy('createdAt', descending: true)
+    Query query = _firestore.collection(AppConstants.reportsCollection);
+    if (createdAfter != null) {
+      query = query.where(
+        'createdAt',
+        isGreaterThanOrEqualTo: Timestamp.fromDate(createdAfter),
+      );
+    }
+    query = query.orderBy('createdAt', descending: true);
+
+    return query
         .snapshots()
         .map((snapshot) {
           try {
@@ -363,6 +381,20 @@ class ReportService {
         );
   }
 
+  /// Stream global count of resolved reports
+  Stream<int> resolvedReportsCountStream() {
+    return _firestore
+        .collection(AppConstants.aggregatesCollection)
+        .doc('global')
+        .snapshots()
+        .map((snapshot) {
+          if (!snapshot.exists) return 0;
+          final data = snapshot.data();
+          if (data == null) return 0;
+          return data['resolvedReports'] as int? ?? 0;
+        });
+  }
+
   // ─── Update Report Status ───
 
   /// Update report status (admin or authority)
@@ -394,6 +426,8 @@ class ReportService {
       updates['resolvedAt'] = Timestamp.now();
     }
     batch.update(reportRef, updates);
+
+    _updateGlobalAggregatesStatusTransition(batch, currentStatus, newStatus);
 
     // Add status log entry
     final logRef = reportRef
@@ -431,11 +465,15 @@ class ReportService {
     required String authorityUid,
     required String adminUid,
   }) async {
-    final batch = _firestore.batch();
-
     final reportRef = _firestore
         .collection(AppConstants.reportsCollection)
         .doc(reportId);
+
+    final reportDoc = await reportRef.get();
+    if (!reportDoc.exists) throw Exception('Report not found.');
+    final currentStatus = reportDoc.data()?['status'] ?? '';
+
+    final batch = _firestore.batch();
 
     batch.update(reportRef, {
       'assignedAuthorityUid': authorityUid,
@@ -443,6 +481,12 @@ class ReportService {
       'status': AppConstants.statusAssigned,
       'updatedAt': Timestamp.now(),
     });
+
+    _updateGlobalAggregatesStatusTransition(
+      batch,
+      currentStatus,
+      AppConstants.statusAssigned,
+    );
 
     // Update authority case count
     final authorityRef = _firestore
@@ -493,6 +537,10 @@ class ReportService {
         .collection(AppConstants.reportsCollection)
         .doc(reportId);
 
+    final reportDoc = await reportRef.get();
+    if (!reportDoc.exists) throw Exception('Report not found.');
+    final currentStatus = reportDoc.data()?['status'] ?? '';
+
     // Get the reporter's UID from the identity sub-collection
     final identitySnap = await reportRef
         .collection(AppConstants.reportIdentitySubcollection)
@@ -521,6 +569,12 @@ class ReportService {
       'status': AppConstants.statusFake,
       'updatedAt': Timestamp.now(),
     });
+
+    _updateGlobalAggregatesStatusTransition(
+      batch,
+      currentStatus,
+      AppConstants.statusFake,
+    );
 
     // Increment reporter's fake count and update status if suspended
     batch.update(userRef, {
@@ -641,5 +695,121 @@ class ReportService {
         .update({'photoAnalysis': analysis});
 
     return analysis;
+  }
+
+  /// Recalculates and overwrites global aggregates by scanning all reports.
+  /// Used at startup to ensure 100% accurate statistics for the user home screen.
+  Future<void> recalculateGlobalAggregates() async {
+    try {
+      final reportsSnap = await _firestore
+          .collection(AppConstants.reportsCollection)
+          .get();
+
+      int totalReports = 0;
+      int resolvedReports = 0;
+      int pendingReports = 0;
+      final Map<String, int> categoryBreakdown = {};
+      final Map<String, int> priorityBreakdown = {};
+      final Map<String, int> statusBreakdown = {};
+      final Map<String, int> districtBreakdown = {};
+
+      for (final doc in reportsSnap.docs) {
+        final data = doc.data();
+        final status = data['status'] as String? ?? '';
+        final category = data['category'] as String? ?? '';
+        final priority = data['priority'] as String? ?? '';
+        final district = data['district'] as String?;
+
+        totalReports++;
+        if (status == AppConstants.statusResolved ||
+            status == AppConstants.statusClosed) {
+          resolvedReports++;
+        } else if (status != AppConstants.statusFake) {
+          pendingReports++;
+        }
+
+        categoryBreakdown[category] = (categoryBreakdown[category] ?? 0) + 1;
+        priorityBreakdown[priority] = (priorityBreakdown[priority] ?? 0) + 1;
+        statusBreakdown[status] = (statusBreakdown[status] ?? 0) + 1;
+        if (district != null && district.isNotEmpty) {
+          districtBreakdown[district] = (districtBreakdown[district] ?? 0) + 1;
+        }
+      }
+
+      final aggregateRef = _firestore
+          .collection(AppConstants.aggregatesCollection)
+          .doc('global');
+
+      await aggregateRef.set({
+        'totalReports': totalReports,
+        'resolvedReports': resolvedReports,
+        'pendingReports': pendingReports,
+        'categoryBreakdown': categoryBreakdown,
+        'priorityBreakdown': priorityBreakdown,
+        'statusBreakdown': statusBreakdown,
+        'districtBreakdown': districtBreakdown,
+        'lastUpdated': Timestamp.now(),
+      }, SetOptions(merge: true));
+      debugPrint('Global aggregates successfully recalculated.');
+    } catch (e) {
+      debugPrint('Error recalculating global aggregates: $e');
+    }
+  }
+
+  void _updateGlobalAggregatesStatusTransition(
+    WriteBatch batch,
+    String currentStatus,
+    String newStatus,
+  ) {
+    if (currentStatus == newStatus) return;
+
+    final aggregateRef = _firestore
+        .collection(AppConstants.aggregatesCollection)
+        .doc('global');
+
+    final Map<String, dynamic> aggregateUpdates = {
+      'lastUpdated': Timestamp.now(),
+    };
+
+    if (currentStatus.isNotEmpty) {
+      aggregateUpdates['statusBreakdown.$currentStatus'] = FieldValue.increment(
+        -1,
+      );
+    }
+    if (newStatus.isNotEmpty) {
+      aggregateUpdates['statusBreakdown.$newStatus'] = FieldValue.increment(1);
+    }
+
+    final bool currentIsSolvedOrDismissed =
+        currentStatus == AppConstants.statusResolved ||
+        currentStatus == AppConstants.statusClosed ||
+        currentStatus == AppConstants.statusFake;
+    final bool newIsSolvedOrDismissed =
+        newStatus == AppConstants.statusResolved ||
+        newStatus == AppConstants.statusClosed ||
+        newStatus == AppConstants.statusFake;
+
+    final bool currentIsResolved =
+        currentStatus == AppConstants.statusResolved ||
+        currentStatus == AppConstants.statusClosed;
+    final bool newIsResolved =
+        newStatus == AppConstants.statusResolved ||
+        newStatus == AppConstants.statusClosed;
+
+    // Adjust resolvedCount
+    if (newIsResolved && !currentIsResolved) {
+      aggregateUpdates['resolvedReports'] = FieldValue.increment(1);
+    } else if (!newIsResolved && currentIsResolved) {
+      aggregateUpdates['resolvedReports'] = FieldValue.increment(-1);
+    }
+
+    // Adjust pendingCount
+    if (newIsSolvedOrDismissed && !currentIsSolvedOrDismissed) {
+      aggregateUpdates['pendingReports'] = FieldValue.increment(-1);
+    } else if (!newIsSolvedOrDismissed && currentIsSolvedOrDismissed) {
+      aggregateUpdates['pendingReports'] = FieldValue.increment(1);
+    }
+
+    batch.set(aggregateRef, aggregateUpdates, SetOptions(merge: true));
   }
 }

@@ -17,7 +17,26 @@ class PdfService {
     String? categoryFilter,
     String? districtFilter,
   }) async {
-    final pdf = pw.Document();
+    final fontRegular = await fontFromAssetBundle(
+      'assets/fonts/NotoSans-Regular.ttf',
+    );
+    final fontBold = await fontFromAssetBundle(
+      'assets/fonts/NotoSans-Bold.ttf',
+    );
+    final fontMalayalam = await fontFromAssetBundle(
+      'assets/fonts/NotoSansMalayalam-Regular.ttf',
+    );
+    final fontMalayalamBold = await fontFromAssetBundle(
+      'assets/fonts/NotoSansMalayalam-Bold.ttf',
+    );
+
+    final theme = pw.ThemeData.withFont(
+      base: fontRegular,
+      bold: fontBold,
+      fontFallback: [fontMalayalam, fontMalayalamBold],
+    );
+
+    final pdf = pw.Document(theme: theme);
 
     pdf.addPage(
       pw.MultiPage(
@@ -153,7 +172,26 @@ class PdfService {
   }
 
   Future<void> generateAndPrintSingleCaseReport(ReportModel report) async {
-    final pdf = pw.Document();
+    final fontRegular = await fontFromAssetBundle(
+      'assets/fonts/NotoSans-Regular.ttf',
+    );
+    final fontBold = await fontFromAssetBundle(
+      'assets/fonts/NotoSans-Bold.ttf',
+    );
+    final fontMalayalam = await fontFromAssetBundle(
+      'assets/fonts/NotoSansMalayalam-Regular.ttf',
+    );
+    final fontMalayalamBold = await fontFromAssetBundle(
+      'assets/fonts/NotoSansMalayalam-Bold.ttf',
+    );
+
+    final theme = pw.ThemeData.withFont(
+      base: fontRegular,
+      bold: fontBold,
+      fontFallback: [fontMalayalam, fontMalayalamBold],
+    );
+
+    final pdf = pw.Document(theme: theme);
 
     // Pre-load all evidence photos for inclusion in the PDF
     final List<pw.MemoryImage> pdfImages = [];

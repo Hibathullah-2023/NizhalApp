@@ -39,6 +39,71 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  void _showAlreadyRegisteredDialog(String message, {required bool isEmail}) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.info_outline, color: AppColors.error),
+              const SizedBox(width: 8),
+              Text(
+                isEmail
+                    ? 'Email Already Registered'
+                    : 'Aadhaar Already Registered',
+                style: const TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(color: Colors.black87, fontSize: 15),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                context.go('/login');
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                'Go to Login',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _handleRegister() async {
     setState(() {
       _isLoading = true;
@@ -48,7 +113,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final authService = context.read<AuthService>();
       await authService.registerUser(
-        email: _emailController.text,
+        email: _emailController.text.trim(),
         password: _passwordController.text,
         aadhaarNumber: _aadhaarController.text,
         displayName: _nameController.text.trim().isNotEmpty
@@ -61,16 +126,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
       // Show success and navigate
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Account created! Please verify your email.'),
+          content: Text('Account created successfully!'),
           backgroundColor: AppColors.secondaryContainer,
         ),
       );
 
       context.go('/report');
     } catch (e) {
-      setState(() {
-        _errorMessage = _formatError(e.toString());
-      });
+      final errorMsg = e.toString();
+      if (errorMsg.contains('email-already-in-use') ||
+          errorMsg.contains('email already registered')) {
+        if (mounted) {
+          _showAlreadyRegisteredDialog(
+            'This email is already registered. Would you like to go to the login page?',
+            isEmail: true,
+          );
+        }
+      } else if (errorMsg.contains('identity already exists') ||
+          errorMsg.contains('duplicate Aadhaar') ||
+          errorMsg.contains('Aadhaar is already registered')) {
+        if (mounted) {
+          _showAlreadyRegisteredDialog(
+            'This Aadhaar number is already registered in the system. Please login instead.',
+            isEmail: false,
+          );
+        }
+      } else {
+        setState(() {
+          _errorMessage = _formatError(errorMsg);
+        });
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -81,13 +166,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return 'An account with this email already exists.';
     }
     if (error.contains('weak-password')) {
-      return 'Password is too weak. Use at least 6 characters.';
+      return 'Password is too weak. Use at least 8 characters.';
     }
     if (error.contains('identity already exists')) {
-      return error;
+      return 'This Aadhaar number is already registered. Please login instead.';
     }
     if (error.contains('Invalid Aadhaar')) {
-      return error;
+      return 'Invalid Aadhaar number format. Must be 12 digits.';
+    }
+    if (error.contains('invalid-email')) {
+      return 'Please enter a valid email address.';
     }
     return 'Registration failed. Please try again.';
   }
@@ -240,11 +328,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       padding: const EdgeInsets.all(12),
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: AppColors.errorContainer.withValues(alpha: 0.15),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.3),
-                        ),
+                        border: Border.all(color: AppColors.error, width: 1.5),
                       ),
                       child: Row(
                         children: [
@@ -259,6 +345,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               _errorMessage!,
                               style: const TextStyle(
                                 color: AppColors.error,
+                                fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
                             ),

@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../constants/app_colors.dart';
+import '../../constants/app_constants.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
+import '../../services/report_service.dart';
 import '../../services/notification_service.dart';
 
 /// Animated splash screen with Nizhal shield logo.
@@ -142,11 +144,30 @@ class _SplashScreenState extends State<SplashScreen>
       return;
     }
 
+    // Check if account is suspended/blocked or reached fake report threshold
+    if (profile.isSuspended ||
+        profile.status == AppConstants.userBlocked ||
+        profile.fakeReportCount >= AppConstants.fakeReportThreshold) {
+      if (mounted) {
+        context.go('/banned');
+      }
+      return;
+    }
+
     // Initialize FCM notification service in background
     try {
       NotificationService().initialize(profile.uid, profile.role);
     } catch (e) {
       debugPrint('FCM initialization error in splash: $e');
+    }
+
+    // Recalculate aggregates in the background if admin/authority to keep stats accurate
+    if (profile.role == 'admin' || profile.role == 'authority') {
+      context.read<ReportService>().recalculateGlobalAggregates().catchError((
+        e,
+      ) {
+        debugPrint('Error recalculating aggregates on splash: $e');
+      });
     }
 
     // Route based on role

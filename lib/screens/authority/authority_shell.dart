@@ -100,6 +100,21 @@ class _AuthorityShellState extends State<AuthorityShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+
+        // 1. If GoRouter has nested sub-pages, pop them first!
+        if (context.canPop()) {
+          context.pop();
+          return;
+        }
+
+        // 2. If we are on a tab other than Authority Cases, navigate back to Cases!
+        final location = GoRouterState.of(context).matchedLocation;
+        if (location != '/authority') {
+          context.go('/authority');
+          return;
+        }
+
+        // 3. We are on the main Cases tab. Double press exits.
         final now = DateTime.now();
         if (_lastBackPress != null &&
             now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
@@ -107,11 +122,10 @@ class _AuthorityShellState extends State<AuthorityShell> {
         } else {
           _lastBackPress = now;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('are you sure want to exit ??'),
-              duration: const Duration(seconds: 2),
+            const SnackBar(
+              content: Text('Press back again to exit.'),
+              duration: Duration(seconds: 2),
               behavior: SnackBarBehavior.floating,
-              backgroundColor: AppColors.surfaceContainerHighest,
             ),
           );
         }

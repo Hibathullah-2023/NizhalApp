@@ -11,6 +11,7 @@ import '../../models/status_log_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
 import '../../services/pdf_service.dart';
+import '../../widgets/full_screen_image_viewer.dart';
 
 /// Authority case detail — view case, update status, mark fake.
 class AuthorityCaseDetailScreen extends StatelessWidget {
@@ -184,11 +185,24 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(8),
                                   border: Border.all(color: AppColors.divider),
                                 ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(7),
-                                  child: ImageUtils.buildReportImage(
-                                    url,
-                                    fit: BoxFit.cover,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => FullScreenImageViewer(
+                                          imageUrl: url,
+                                          filename: 'evidence_${report.reportId}_${index + 1}.jpg',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(7),
+                                    child: ImageUtils.buildReportImage(
+                                      url,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
                               );
@@ -196,38 +210,79 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              int index = 1;
-                              for (final url in report.mediaUrls) {
-                                await ImageUtils.downloadOrShareImage(
-                                  url,
-                                  'evidence_${report.reportId}_$index.jpg',
-                                );
-                                index++;
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.download,
-                              color: AppColors.secondary,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'Download Evidence (${report.mediaUrls.length} photo${report.mediaUrls.length > 1 ? 's' : ''})',
-                              style: const TextStyle(
-                                color: AppColors.secondary,
-                                fontSize: 13,
+
+                        Column(
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  int index = 1;
+                                  for (final url in report.mediaUrls) {
+                                    await ImageUtils.downloadImage(
+                                      context,
+                                      url,
+                                      'evidence_${report.reportId}_$index.jpg',
+                                    );
+                                    index++;
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.download,
+                                  color: AppColors.secondary,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  'Download All Photos (${report.mediaUrls.length})',
+                                  style: const TextStyle(
+                                    color: AppColors.secondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    color: AppColors.secondary,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                ),
                               ),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                color: AppColors.secondary,
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  int index = 1;
+                                  for (final url in report.mediaUrls) {
+                                    await ImageUtils.shareImage(
+                                      context,
+                                      url,
+                                      'evidence_${report.reportId}_$index.jpg',
+                                    );
+                                    index++;
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.share,
+                                  color: AppColors.secondary,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  'Share All Photos (${report.mediaUrls.length})',
+                                  style: const TextStyle(
+                                    color: AppColors.secondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(
+                                    color: AppColors.secondary,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                ),
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -393,38 +448,86 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                 if (report.status != AppConstants.statusResolved &&
                     report.status != AppConstants.statusClosed &&
                     report.status != AppConstants.statusFake) ...[
-                  // Update to In Progress
-                  if (report.status == AppConstants.statusAssigned)
+                  // Update to In Progress (Start Investigation)
+                  if (report.status == AppConstants.statusAssigned) ...[
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: () async {
-                          await reportService.updateReportStatus(
-                            reportId: report.reportId,
-                            newStatus: AppConstants.statusInProgress,
-                            changedBy: uid,
-                            changedByRole: 'authority',
-                            note: 'Investigation started',
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: AppColors.surfaceContainerHigh,
+                              title: const Text('Start Investigation?'),
+                              content: const Text(
+                                'Are you sure you want to mark this case as "In Progress" and start your investigation?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Confirm'),
+                                ),
+                              ],
+                            ),
                           );
+
+                          if (confirmed == true) {
+                            await reportService.updateReportStatus(
+                              reportId: report.reportId,
+                              newStatus: AppConstants.statusInProgress,
+                              changedBy: uid,
+                              changedByRole: 'authority',
+                              note: 'Investigation started',
+                            );
+                          }
                         },
                         icon: const Icon(Icons.play_arrow),
                         label: const Text('Start Investigation'),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                  ],
 
-                  // Resolve
+                  // Resolve (Mark Resolved)
                   if (report.status == AppConstants.statusInProgress) ...[
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: () async {
-                          await reportService.updateReportStatus(
-                            reportId: report.reportId,
-                            newStatus: AppConstants.statusResolved,
-                            changedBy: uid,
-                            changedByRole: 'authority',
-                            note: 'Case resolved',
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: AppColors.surfaceContainerHigh,
+                              title: const Text('Mark as Resolved?'),
+                              content: const Text(
+                                'Are you sure you want to mark this case as Resolved? This action will notify the reporter.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Confirm'),
+                                ),
+                              ],
+                            ),
                           );
+
+                          if (confirmed == true) {
+                            await reportService.updateReportStatus(
+                              reportId: report.reportId,
+                              newStatus: AppConstants.statusResolved,
+                              changedBy: uid,
+                              changedByRole: 'authority',
+                              note: 'Case resolved',
+                            );
+                          }
                         },
                         icon: const Icon(Icons.check_circle),
                         label: const Text('Mark Resolved'),
@@ -433,7 +536,7 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                   ],
 
                   // View Directions on Map
@@ -451,7 +554,7 @@ class AuthorityCaseDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                   ],
 
                   // Mark as Fake

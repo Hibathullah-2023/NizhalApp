@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "reports": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "createdAt"
+      ],
+      "$reportId": {
+        ".write": "auth != null"
+      }
+    }
+  }
+}

@@ -178,13 +178,18 @@ class AppTheme {
 
       // ─── Snackbar ───
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.primary,
+        backgroundColor: Colors.white,
         contentTextStyle: const TextStyle(
           fontFamily: 'sans-serif',
-          color: Colors.white,
+          color: AppColors.error,
+          fontWeight: FontWeight.bold,
           fontSize: 14,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        actionTextColor: AppColors.error,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.error, width: 1.5),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
 

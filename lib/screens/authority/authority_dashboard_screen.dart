@@ -242,7 +242,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                         isExpanded: true,
                         dropdownColor: AppColors.surfaceContainerHigh,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onSurface,
                           fontSize: 11,
                         ),
                         decoration: const InputDecoration(
@@ -271,7 +271,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                               value: s,
                               child: Text(
                                 s.replaceAll('_', ' ').toUpperCase(),
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.onSurface),
                               ),
                             );
                           }),
@@ -290,7 +290,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                         isExpanded: true,
                         dropdownColor: AppColors.surfaceContainerHigh,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onSurface,
                           fontSize: 11,
                         ),
                         decoration: const InputDecoration(
@@ -319,7 +319,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                               value: p,
                               child: Text(
                                 p.toUpperCase(),
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.onSurface),
                               ),
                             );
                           }),
@@ -338,7 +338,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                         isExpanded: true,
                         dropdownColor: AppColors.surfaceContainerHigh,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onSurface,
                           fontSize: 11,
                         ),
                         decoration: const InputDecoration(
@@ -367,7 +367,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen> {
                               value: c,
                               child: Text(
                                 AppConstants.categoryLabels[c] ?? c,
-                                style: const TextStyle(color: Colors.white),
+                                style: const TextStyle(color: AppColors.onSurface),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             );

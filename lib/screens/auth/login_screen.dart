@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../constants/app_colors.dart';
+import '../../constants/app_constants.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
 
@@ -38,6 +41,26 @@ class _LoginScreenState extends State<LoginScreen>
       curve: Curves.easeOut,
     );
     _fadeController.forward();
+    _loadSavedCredentials();
+  }
+
+  Future<void> _loadSavedCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasSaved = prefs.getBool('has_saved_credentials') ?? false;
+      if (hasSaved) {
+        final email = prefs.getString('saved_email') ?? '';
+        final password = prefs.getString('saved_password') ?? '';
+        if (mounted) {
+          setState(() {
+            _emailController.text = email;
+            _passwordController.text = password;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error loading saved credentials: $e');
+    }
   }
 
   @override
@@ -46,6 +69,69 @@ class _LoginScreenState extends State<LoginScreen>
     _passwordController.dispose();
     _fadeController.dispose();
     super.dispose();
+  }
+
+  void _showAccountDoesNotExistDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.info_outline, color: AppColors.error),
+              SizedBox(width: 8),
+              Text(
+                'Account Not Found',
+                style: TextStyle(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(color: Colors.black87, fontSize: 15),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'Cancel',
+                style: TextStyle(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                context.go('/register');
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                'Go to Sign Up',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _handleLogin() async {
@@ -59,9 +145,19 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       final authService = context.read<AuthService>();
       final user = await authService.login(
-        email: _emailController.text,
+        email: _emailController.text.trim(),
         password: _passwordController.text,
       );
+
+      // Save credentials for autofill on success
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('saved_email', _emailController.text.trim());
+        await prefs.setString('saved_password', _passwordController.text);
+        await prefs.setBool('has_saved_credentials', true);
+      } catch (e) {
+        debugPrint('Failed to save login credentials to SharedPreferences: $e');
+      }
 
       if (!mounted) return;
 
@@ -82,9 +178,32 @@ class _LoginScreenState extends State<LoginScreen>
           context.go('/report');
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = _formatError(e.toString());
-      });
+      final errorMsg = e.toString();
+
+      // Determine if account exists by querying Firestore
+      bool accountExists = true;
+      try {
+        final emailQuery = await FirebaseFirestore.instance
+            .collection(AppConstants.usersCollection)
+            .where('email', isEqualTo: _emailController.text.trim())
+            .limit(1)
+            .get();
+        if (emailQuery.docs.isEmpty) {
+          accountExists = false;
+        }
+      } catch (_) {}
+
+      if (!accountExists || errorMsg.contains('user-not-found') || errorMsg.contains('No account found')) {
+        if (mounted) {
+          _showAccountDoesNotExistDialog(
+            'This account does not exist. Would you like to go to the registration page to create one?',
+          );
+        }
+      } else {
+        setState(() {
+          _errorMessage = errorMsg.replaceAll('Exception: ', '');
+        });
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -92,25 +211,7 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  String _formatError(String error) {
-    if (error.contains('user-not-found')) {
-      return 'No account found with this email.';
-    }
-    if (error.contains('wrong-password') ||
-        error.contains('invalid-credential')) {
-      return 'Invalid email or password.';
-    }
-    if (error.contains('too-many-requests')) {
-      return 'Too many attempts. Please try again later.';
-    }
-    if (error.contains('suspended')) {
-      return error;
-    }
-    if (error.contains('blocked')) {
-      return error;
-    }
-    return 'Login failed. Please try again.';
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -200,11 +301,9 @@ class _LoginScreenState extends State<LoginScreen>
                       padding: const EdgeInsets.all(12),
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: AppColors.errorContainer.withValues(alpha: 0.15),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.3),
-                        ),
+                        border: Border.all(color: AppColors.error, width: 1.5),
                       ),
                       child: Row(
                         children: [
@@ -219,6 +318,7 @@ class _LoginScreenState extends State<LoginScreen>
                               _errorMessage!,
                               style: const TextStyle(
                                 color: AppColors.error,
+                                fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),
                             ),
@@ -423,67 +523,173 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _showForgotPasswordDialog() {
     final resetEmailController = TextEditingController();
+    final dialogFormKey = GlobalKey<FormState>();
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        title: const Text('Reset Password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Enter your email to receive a password reset link.',
-              style: TextStyle(color: AppColors.onSurfaceVariant, fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: resetEmailController,
-              keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(color: AppColors.onSurface),
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                prefixIcon: Icon(
-                  Icons.email_outlined,
-                  color: AppColors.onSurfaceVariant,
+      barrierDismissible: false,
+      builder: (context) {
+        bool isDialogLoading = false;
+
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surfaceContainerHigh,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Text('Reset Password'),
+              content: Form(
+                key: dialogFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Enter your email to receive a password reset link.',
+                      style: TextStyle(
+                        color: AppColors.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: resetEmailController,
+                      keyboardType: TextInputType.emailAddress,
+                      style: const TextStyle(color: AppColors.onSurface),
+                      decoration: const InputDecoration(
+                        labelText: 'Email *',
+                        prefixIcon: Icon(
+                          Icons.email_outlined,
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Email is required';
+                        }
+                        if (!RegExp(
+                          r'^[^@]+@[^@]+\.[^@]+',
+                        ).hasMatch(value.trim())) {
+                          return 'Enter a valid email address';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
                 ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isDialogLoading
+                      ? null
+                      : () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isDialogLoading
+                      ? null
+                      : () async {
+                          if (!dialogFormKey.currentState!.validate()) return;
+
+                          setDialogState(() {
+                            isDialogLoading = true;
+                          });
+
+                          try {
+                            await context
+                                .read<AuthService>()
+                                .sendPasswordResetEmail(
+                                  resetEmailController.text.trim(),
+                                );
+                            if (context.mounted) {
+                              Navigator.pop(context); // Close reset dialog
+                              _showResetResultDialog(
+                                title: 'Email Sent Successfully',
+                                message:
+                                    'A password reset link has been sent to ${resetEmailController.text.trim()}. Please check your inbox.',
+                                isError: false,
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              Navigator.pop(context); // Close reset dialog
+                              _showResetResultDialog(
+                                title: 'Reset Failed',
+                                message: e.toString().replaceFirst(
+                                  'Exception: ',
+                                  '',
+                                ),
+                                isError: true,
+                              );
+                            }
+                          }
+                        },
+                  child: isDialogLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Send Reset Link'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showResetResultDialog({
+    required String title,
+    required String message,
+    required bool isError,
+  }) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: isError ? AppColors.error : Colors.green,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: TextStyle(
+                color: isError ? AppColors.error : Colors.green,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
         ),
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.black87, fontSize: 15),
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
           ElevatedButton(
-            onPressed: () async {
-              if (resetEmailController.text.trim().isNotEmpty) {
-                try {
-                  await context.read<AuthService>().sendPasswordResetEmail(
-                    resetEmailController.text.trim(),
-                  );
-                  if (context.mounted) {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Password reset email sent!'),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Error: ${e.toString()}'),
-                        backgroundColor: AppColors.errorContainer,
-                      ),
-                    );
-                  }
-                }
-              }
-            },
-            child: const Text('Send Reset Link'),
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isError ? AppColors.error : Colors.green,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'OK',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
