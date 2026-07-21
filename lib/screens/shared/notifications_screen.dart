@@ -117,9 +117,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             final target = data['target'] as String?;
             if (target == 'all') return true;
             if (target == _userUid) return true;
-            if (_userRole == AppConstants.roleAdmin ||
-                _userRole == AppConstants.roleAuthority) {
-              return true;
+            if (_userRole == AppConstants.roleAdmin) {
+              return target == 'admin' || target == 'all' || target == _userUid;
+            }
+            if (_userRole == AppConstants.roleAuthority) {
+              return target == _userUid || target == 'authority' || target == 'all';
             }
             return false;
           }).toList();
@@ -250,12 +252,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         InkWell(
                           onTap: () {
                             if (_userRole == AppConstants.roleAdmin) {
-                              context.push('/admin/report/$reportId');
+                              context.go('/admin/report/$reportId');
                             } else if (_userRole ==
                                 AppConstants.roleAuthority) {
-                              context.push('/authority/case/$reportId');
+                              context.go('/authority/case/$reportId');
                             } else {
-                              context.push('/track/$reportId');
+                              context.go('/track/$reportId');
                             }
                           },
                           child: Container(

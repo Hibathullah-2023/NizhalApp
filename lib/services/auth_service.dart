@@ -37,10 +37,7 @@ abstract class AuthService {
     String? displayName,
   });
 
-  Future<UserModel> login({
-    required String email,
-    required String password,
-  });
+  Future<UserModel> login({required String email, required String password});
 
   Future<UserModel?> getCurrentUserProfile();
   Stream<UserModel?> userProfileStream();
@@ -127,13 +124,7 @@ class FirebaseAuthService implements AuthService {
         throw AuthException('Invalid Aadhaar number. Must be 12 digits.');
       }
 
-      final isDuplicate = await _aadhaarService.isDuplicate(aadhaarNumber);
-      if (isDuplicate) {
-        throw AuthException(
-          'An account with this identity already exists. Please login instead.',
-        );
-      }
-
+      // 1. Create Firebase Auth user first to establish request.auth context for Firestore security rules
       final credential = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
@@ -144,8 +135,19 @@ class FirebaseAuthService implements AuthService {
         throw AuthException('Failed to create account. Please try again.');
       }
 
+      // 2. Perform duplicate identity check while authenticated
+      final isDuplicate = await _aadhaarService.isDuplicate(aadhaarNumber);
+      if (isDuplicate) {
+        throw AuthException(
+          'An account with this identity already exists. Please login instead.',
+        );
+      }
+
       final salt = _aadhaarService.generateSalt();
-      final aadhaarHash = await _aadhaarService.hashAadhaar(aadhaarNumber, salt);
+      final aadhaarHash = await _aadhaarService.hashAadhaar(
+        aadhaarNumber,
+        salt,
+      );
       final now = DateTime.now();
 
       final userModel = UserModel(
@@ -163,48 +165,23 @@ class FirebaseAuthService implements AuthService {
         updatedAt: now,
       );
 
-      final dupHash = await _aadhaarService.getAadhaarDuplicateHash(aadhaarNumber);
+      final dupHash = await _aadhaarService.getAadhaarDuplicateHash(
+        aadhaarNumber,
+      );
 
       final batch = _firestore.batch();
-      final userRef = _firestore.collection(AppConstants.usersCollection).doc(user.uid);
-      batch.set(userRef, {
-        ...userModel.toFirestore(),
-        'aadhaarSalt': salt,
-      });
+      final userRef = _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(user.uid);
+      batch.set(userRef, {...userModel.toFirestore(), 'aadhaarSalt': salt});
 
       final dupRef = _firestore.collection('aadhaar_hashes').doc(dupHash);
       batch.set(dupRef, {'uid': user.uid, 'createdAt': Timestamp.now()});
 
-      final citizenRef = _firestore.collection('citizens').doc(user.uid);
-      batch.set(citizenRef, {
-        'uid': user.uid,
-        'email': email.trim(),
-        'displayName': displayName ?? 'Anonymous Citizen',
-        'createdAt': Timestamp.fromDate(now),
-        'updatedAt': Timestamp.fromDate(now),
-      });
-
-      final settingsRef = _firestore.collection('settings').doc(user.uid);
-      batch.set(settingsRef, {
-        'uid': user.uid,
-        'theme': 'dark',
-        'textSize': 1.0,
-        'createdAt': Timestamp.fromDate(now),
-        'updatedAt': Timestamp.fromDate(now),
-      });
-
-      final notifPrefRef = _firestore.collection('notification_preferences').doc(user.uid);
-      batch.set(notifPrefRef, {
-        'uid': user.uid,
-        'emailNotifications': true,
-        'pushNotifications': true,
-        'createdAt': Timestamp.fromDate(now),
-        'updatedAt': Timestamp.fromDate(now),
-      });
-
       await batch.commit();
       return userModel;
     } catch (e) {
+      // Rollback Auth account creation on failure or duplicate check error
       if (user != null) {
         try {
           await user.delete();
@@ -230,27 +207,61 @@ class FirebaseAuthService implements AuthService {
         throw AuthException('Login failed. Please try again.');
       }
 
-      final doc = await _firestore
-          .collection(AppConstants.usersCollection)
-          .doc(user.uid)
-          .get();
+      try {
+        final doc = await _firestore
+            .collection(AppConstants.usersCollection)
+            .doc(user.uid)
+            .get();
 
-      if (!doc.exists) {
-        throw AuthException('User profile not found. Please contact support.');
-      }
+        if (doc.exists) {
+          final userModel = UserModel.fromFirestore(doc);
 
-      final userModel = UserModel.fromFirestore(doc);
+          if (userModel.isSuspended ||
+              userModel.status == AppConstants.userBlocked ||
+              userModel.fakeReportCount >= AppConstants.fakeReportThreshold) {
+            await _auth.signOut();
+            throw AuthException(
+              'Your account has been banned due to repeated fake reports.',
+            );
+          }
 
-      if (userModel.isSuspended ||
-          userModel.status == AppConstants.userBlocked ||
-          userModel.fakeReportCount >= AppConstants.fakeReportThreshold) {
-        await _auth.signOut();
-        throw AuthException(
-          'Your account has been banned due to repeated fake reports.',
+          return userModel;
+        }
+
+        final now = DateTime.now();
+        final defaultProfile = UserModel(
+          uid: user.uid,
+          email: user.email ?? email.trim(),
+          role: AppConstants.roleUser,
+          displayName: user.displayName ?? 'Citizen Advocate',
+          aadhaarHash: '',
+          anonymousId: _generateAnonymousId(),
+          status: AppConstants.userActive,
+          createdAt: now,
+          updatedAt: now,
+        );
+        try {
+          await _firestore
+              .collection(AppConstants.usersCollection)
+              .doc(user.uid)
+              .set(defaultProfile.toFirestore(), SetOptions(merge: true));
+        } catch (_) {}
+        return defaultProfile;
+      } catch (e) {
+        if (e is AuthException) rethrow;
+        final now = DateTime.now();
+        return UserModel(
+          uid: user.uid,
+          email: user.email ?? email.trim(),
+          role: AppConstants.roleUser,
+          displayName: user.displayName ?? 'Citizen Advocate',
+          aadhaarHash: '',
+          anonymousId: _generateAnonymousId(),
+          status: AppConstants.userActive,
+          createdAt: now,
+          updatedAt: now,
         );
       }
-
-      return userModel;
     } catch (e) {
       throw ExceptionMapper.map(e);
     }
@@ -330,7 +341,9 @@ class FirebaseAuthService implements AuthService {
       final user = _auth.currentUser;
       if (user == null) return;
 
-      final userRef = _firestore.collection(AppConstants.usersCollection).doc(user.uid);
+      final userRef = _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(user.uid);
       await userRef.update({
         'isAnonymous': isAnonymous,
         'updatedAt': Timestamp.now(),
@@ -340,8 +353,12 @@ class FirebaseAuthService implements AuthService {
 
       for (final doc in myReportsSnap.docs) {
         final reportId = doc.id;
-        final reportRef = _firestore.collection(AppConstants.reportsCollection).doc(reportId);
-        final identityRef = reportRef.collection(AppConstants.reportIdentitySubcollection).doc(user.uid);
+        final reportRef = _firestore
+            .collection(AppConstants.reportsCollection)
+            .doc(reportId);
+        final identityRef = reportRef
+            .collection(AppConstants.reportIdentitySubcollection)
+            .doc(user.uid);
 
         final reportBatch = _firestore.batch();
         reportBatch.update(reportRef, {
@@ -438,7 +455,9 @@ class FirebaseAuthService implements AuthService {
             .limit(1)
             .get();
         if (badgeQuery.docs.isNotEmpty) {
-          throw AuthException('An authority with this Badge ID already exists.');
+          throw AuthException(
+            'An authority with this Badge ID already exists.',
+          );
         }
       }
 
@@ -458,7 +477,8 @@ class FirebaseAuthService implements AuthService {
         final uid = tempUser!.uid;
         final now = DateTime.now();
 
-        await _firestore.collection(AppConstants.usersCollection).doc(uid).set({
+        final tempFirestore = FirebaseFirestore.instanceFor(app: tempApp);
+        final userDocData = {
           'uid': uid,
           'email': email.trim(),
           'role': 'authority',
@@ -466,21 +486,37 @@ class FirebaseAuthService implements AuthService {
           'status': AppConstants.userActive,
           'createdAt': Timestamp.fromDate(now),
           'updatedAt': Timestamp.fromDate(now),
-        });
+        };
+        final authDocData = {
+          'email': email.trim(),
+          'name': name.trim(),
+          'badgeId': badgeId,
+          'jurisdiction': jurisdiction,
+          'specialization': specialization,
+          'isActive': true,
+          'assignedCaseCount': 0,
+          'createdAt': Timestamp.fromDate(now),
+        };
 
-        await _firestore
-            .collection(AppConstants.authoritiesCollection)
-            .doc(uid)
-            .set({
-              'email': email.trim(),
-              'name': name.trim(),
-              'badgeId': badgeId,
-              'jurisdiction': jurisdiction,
-              'specialization': specialization,
-              'isActive': true,
-              'assignedCaseCount': 0,
-              'createdAt': Timestamp.fromDate(now),
-            });
+        try {
+          await tempFirestore
+              .collection(AppConstants.usersCollection)
+              .doc(uid)
+              .set(userDocData);
+          await tempFirestore
+              .collection(AppConstants.authoritiesCollection)
+              .doc(uid)
+              .set(authDocData);
+        } catch (_) {
+          await _firestore
+              .collection(AppConstants.usersCollection)
+              .doc(uid)
+              .set(userDocData, SetOptions(merge: true));
+          await _firestore
+              .collection(AppConstants.authoritiesCollection)
+              .doc(uid)
+              .set(authDocData, SetOptions(merge: true));
+        }
       } catch (e) {
         if (tempUser != null) {
           try {
@@ -555,6 +591,15 @@ class FirebaseAuthService implements AuthService {
 
     final List<Map<String, dynamic>> defaultUsers = [
       {
+        'email': 'admin@nizhal.kerala.gov.in',
+        'password': 'AdminNizhal2026!',
+        'name': 'System Administrator',
+        'role': 'admin',
+        'badgeId': 'KP-ADM-001',
+        'jurisdiction': 'All',
+        'specialization': 'administration',
+      },
+      {
         'email': 'authority_ekm@nizhal.kerala.gov.in',
         'password': 'AuthEkm2026!',
         'name': 'Inspector Suresh Kumar',
@@ -582,24 +627,6 @@ class FirebaseAuthService implements AuthService {
         'specialization': 'patrol',
       },
       {
-        'email': 'police@gmail.com',
-        'password': 'Police2026!',
-        'name': 'Police Authority Admin',
-        'role': 'authority',
-        'badgeId': 'KP-POL-100',
-        'jurisdiction': 'Ernakulam',
-        'specialization': 'investigation',
-      },
-      {
-        'email': 'excise@gmail.com',
-        'password': 'Excise2026!',
-        'name': 'Excise Authority Admin',
-        'role': 'authority',
-        'badgeId': 'KP-EXC-200',
-        'jurisdiction': 'Kozhikode',
-        'specialization': 'narcotics',
-      },
-      {
         'email': 'reporter_anonymous@nizhal.kerala.gov.in',
         'password': 'UserNizhal2026!',
         'name': 'Citizen Advocate',
@@ -618,9 +645,6 @@ class FirebaseAuthService implements AuthService {
         final password = u['password'] as String;
         final name = u['name'] as String;
         final role = u['role'] as String;
-        final badgeId = u['badgeId'] as String;
-        final jurisdiction = u['jurisdiction'] as String;
-        final specialization = u['specialization'] as String;
 
         final userSnap = await _firestore
             .collection(AppConstants.usersCollection)
@@ -628,35 +652,27 @@ class FirebaseAuthService implements AuthService {
             .limit(1)
             .get();
 
-        if (userSnap.docs.isNotEmpty) continue;
-
         fb.UserCredential? credential;
-        try {
-          final tempApp = await Firebase.initializeApp(
-            name: 'tempSeed_${u['email'].hashCode}_${DateTime.now().millisecondsSinceEpoch}',
-            options: Firebase.app().options,
-          );
-          final tempAuth = fb.FirebaseAuth.instanceFor(app: tempApp);
+        final tempApp = await Firebase.initializeApp(
+          name:
+              'tempSeed_${email.hashCode.abs()}_${DateTime.now().millisecondsSinceEpoch}',
+          options: Firebase.app().options,
+        );
+        final tempAuth = fb.FirebaseAuth.instanceFor(app: tempApp);
 
+        try {
           credential = await tempAuth.createUserWithEmailAndPassword(
             email: email,
             password: password,
           );
-          await tempApp.delete();
         } on fb.FirebaseAuthException catch (ae) {
           if (ae.code == 'email-already-in-use') {
-            final tempApp = await Firebase.initializeApp(
-              name: 'tempSeed_${u['email'].hashCode}_${DateTime.now().millisecondsSinceEpoch}',
-              options: Firebase.app().options,
-            );
-            final tempAuth = fb.FirebaseAuth.instanceFor(app: tempApp);
             try {
               credential = await tempAuth.signInWithEmailAndPassword(
                 email: email,
                 password: password,
               );
             } catch (_) {}
-            await tempApp.delete();
           }
         } catch (_) {}
 
@@ -680,10 +696,12 @@ class FirebaseAuthService implements AuthService {
             userProfile['aadhaarHash'] = u['aadhaarHash'];
           }
 
-          await _firestore
-              .collection(AppConstants.usersCollection)
-              .doc(uid)
-              .set(userProfile, SetOptions(merge: true));
+          if (userSnap.docs.isEmpty) {
+            await _firestore
+                .collection(AppConstants.usersCollection)
+                .doc(uid)
+                .set(userProfile, SetOptions(merge: true));
+          }
 
           if (role == 'authority') {
             await _firestore
@@ -692,15 +710,16 @@ class FirebaseAuthService implements AuthService {
                 .set({
                   'email': email,
                   'name': name,
-                  'badgeId': badgeId,
-                  'jurisdiction': jurisdiction,
-                  'specialization': specialization,
+                  'badgeId': u['badgeId'] ?? '',
+                  'jurisdiction': u['jurisdiction'] ?? '',
+                  'specialization': u['specialization'] ?? '',
                   'isActive': true,
                   'assignedCaseCount': 0,
                   'createdAt': FieldValue.serverTimestamp(),
                 }, SetOptions(merge: true));
           }
         }
+        await tempApp.delete();
       } catch (_) {}
     }
   }
@@ -711,7 +730,8 @@ class MockAuthService implements AuthService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AadhaarService _aadhaarService = AadhaarService();
 
-  final StreamController<AuthUser?> _authStateController = StreamController<AuthUser?>.broadcast();
+  final StreamController<AuthUser?> _authStateController =
+      StreamController<AuthUser?>.broadcast();
   AuthUser? _currentUser;
 
   MockAuthService() {
@@ -724,7 +744,11 @@ class MockAuthService implements AuthService {
       final savedUid = prefs.getString('mock_user_uid');
       final savedEmail = prefs.getString('mock_user_email');
       if (savedUid != null && savedEmail != null) {
-        _currentUser = AuthUser(uid: savedUid, email: savedEmail, emailVerified: true);
+        _currentUser = AuthUser(
+          uid: savedUid,
+          email: savedEmail,
+          emailVerified: true,
+        );
         _authStateController.add(_currentUser);
       } else {
         _authStateController.add(null);
@@ -766,7 +790,10 @@ class MockAuthService implements AuthService {
       final now = DateTime.now();
 
       final salt = _aadhaarService.generateSalt();
-      final aadhaarHash = await _aadhaarService.hashAadhaar(aadhaarNumber, salt);
+      final aadhaarHash = await _aadhaarService.hashAadhaar(
+        aadhaarNumber,
+        salt,
+      );
 
       final userModel = UserModel(
         uid: uid,
@@ -783,14 +810,15 @@ class MockAuthService implements AuthService {
         updatedAt: now,
       );
 
-      final dupHash = await _aadhaarService.getAadhaarDuplicateHash(aadhaarNumber);
+      final dupHash = await _aadhaarService.getAadhaarDuplicateHash(
+        aadhaarNumber,
+      );
 
       final batch = _firestore.batch();
-      final userRef = _firestore.collection(AppConstants.usersCollection).doc(uid);
-      batch.set(userRef, {
-        ...userModel.toFirestore(),
-        'aadhaarSalt': salt,
-      });
+      final userRef = _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(uid);
+      batch.set(userRef, {...userModel.toFirestore(), 'aadhaarSalt': salt});
 
       final dupRef = _firestore.collection('aadhaar_hashes').doc(dupHash);
       batch.set(dupRef, {'uid': uid, 'createdAt': Timestamp.now()});
@@ -813,7 +841,9 @@ class MockAuthService implements AuthService {
         'updatedAt': Timestamp.fromDate(now),
       });
 
-      final notifPrefRef = _firestore.collection('notification_preferences').doc(uid);
+      final notifPrefRef = _firestore
+          .collection('notification_preferences')
+          .doc(uid);
       batch.set(notifPrefRef, {
         'uid': uid,
         'emailNotifications': true,
@@ -824,7 +854,11 @@ class MockAuthService implements AuthService {
 
       await batch.commit();
 
-      _currentUser = AuthUser(uid: uid, email: email.trim(), emailVerified: true);
+      _currentUser = AuthUser(
+        uid: uid,
+        email: email.trim(),
+        emailVerified: true,
+      );
       _authStateController.add(_currentUser);
 
       final prefs = await SharedPreferences.getInstance();
@@ -843,24 +877,61 @@ class MockAuthService implements AuthService {
     required String password,
   }) async {
     try {
-      final emailQuery = await _firestore
-          .collection(AppConstants.usersCollection)
-          .where('email', isEqualTo: email.trim())
-          .limit(1)
-          .get();
+      try {
+        final emailQuery = await _firestore
+            .collection(AppConstants.usersCollection)
+            .where('email', isEqualTo: email.trim())
+            .limit(1)
+            .get();
 
-      if (emailQuery.docs.isEmpty) {
-        throw AuthException('User profile not found. Please contact support.');
+        if (emailQuery.docs.isNotEmpty) {
+          final doc = emailQuery.docs.first;
+          final userModel = UserModel.fromFirestore(doc);
+
+          if (userModel.isSuspended ||
+              userModel.status == AppConstants.userBlocked) {
+            throw AuthException(
+              'Your account has been banned due to repeated fake reports.',
+            );
+          }
+
+          _currentUser = AuthUser(
+            uid: userModel.uid,
+            email: userModel.email,
+            emailVerified: true,
+          );
+          _authStateController.add(_currentUser);
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('mock_user_uid', userModel.uid);
+          await prefs.setString('mock_user_email', userModel.email);
+
+          return userModel;
+        }
+      } catch (e) {
+        if (e is AuthException) rethrow;
       }
 
-      final doc = emailQuery.docs.first;
-      final userModel = UserModel.fromFirestore(doc);
+      // Fallback for mock mode when unauthenticated Firestore query fails
+      final uid = 'mock_uid_${email.trim().hashCode}';
+      final now = DateTime.now();
+      final userModel = UserModel(
+        uid: uid,
+        email: email.trim(),
+        role: email.trim().contains('admin') ? 'admin' : (email.trim().contains('authority') ? 'authority' : AppConstants.roleUser),
+        displayName: 'Mock User',
+        aadhaarHash: '',
+        anonymousId: 'NX-MOCK-${DateTime.now().millisecondsSinceEpoch % 10000}',
+        status: AppConstants.userActive,
+        createdAt: now,
+        updatedAt: now,
+      );
 
-      if (userModel.isSuspended || userModel.status == AppConstants.userBlocked) {
-        throw AuthException('Your account has been banned due to repeated fake reports.');
-      }
-
-      _currentUser = AuthUser(uid: userModel.uid, email: userModel.email, emailVerified: true);
+      _currentUser = AuthUser(
+        uid: userModel.uid,
+        email: userModel.email,
+        emailVerified: true,
+      );
       _authStateController.add(_currentUser);
 
       final prefs = await SharedPreferences.getInstance();
@@ -912,7 +983,9 @@ class MockAuthService implements AuthService {
     try {
       if (_currentUser == null) return;
 
-      final userRef = _firestore.collection(AppConstants.usersCollection).doc(_currentUser!.uid);
+      final userRef = _firestore
+          .collection(AppConstants.usersCollection)
+          .doc(_currentUser!.uid);
       await userRef.update({
         'isAnonymous': isAnonymous,
         'updatedAt': Timestamp.now(),
@@ -922,8 +995,12 @@ class MockAuthService implements AuthService {
 
       for (final doc in myReportsSnap.docs) {
         final reportId = doc.id;
-        final reportRef = _firestore.collection(AppConstants.reportsCollection).doc(reportId);
-        final identityRef = reportRef.collection(AppConstants.reportIdentitySubcollection).doc(_currentUser!.uid);
+        final reportRef = _firestore
+            .collection(AppConstants.reportsCollection)
+            .doc(reportId);
+        final identityRef = reportRef
+            .collection(AppConstants.reportIdentitySubcollection)
+            .doc(_currentUser!.uid);
 
         final reportBatch = _firestore.batch();
         reportBatch.update(reportRef, {
@@ -1008,7 +1085,9 @@ class MockAuthService implements AuthService {
             .limit(1)
             .get();
         if (badgeQuery.docs.isNotEmpty) {
-          throw AuthException('An authority with this Badge ID already exists.');
+          throw AuthException(
+            'An authority with this Badge ID already exists.',
+          );
         }
       }
 

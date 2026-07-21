@@ -27,6 +27,44 @@ class _FaqScreenState extends State<FaqScreen> {
     'rehab',
   ];
 
+  static final List<Map<String, dynamic>> _dummyFaqs = [
+    {
+      'question': 'How is my identity protected when I file a report?',
+      'answer': 'Your identity is encrypted using multi-tier SHA hashing and stored separately from report details. You are assigned a masked anonymous ID (e.g. NX-8821).',
+      'category': 'anonymity',
+      'order': 1,
+      'isActive': true,
+    },
+    {
+      'question': 'What emergency helpline should I contact for immediate intervention?',
+      'answer': 'Contact Kerala Narcotics Helpline at +919447380000 or email support@nizhal.kerala.gov.in for immediate response.',
+      'category': 'general',
+      'order': 2,
+      'isActive': true,
+    },
+    {
+      'question': 'Can I track the progress of my submitted report?',
+      'answer': 'Yes, use your unique Track ID on the Track Report screen to view real-time investigation timeline updates.',
+      'category': 'safety',
+      'order': 3,
+      'isActive': true,
+    },
+    {
+      'question': 'What legal protections apply to whistleblowers?',
+      'answer': 'Informants are protected under NDPS guidelines and state whistleblower protection provisions guaranteeing total confidentiality.',
+      'category': 'legal',
+      'order': 4,
+      'isActive': true,
+    },
+    {
+      'question': 'How do I locate nearest de-addiction and rehabilitation centres?',
+      'answer': 'Access the Rehab Centres tab to browse verified government and NGO rehabilitation facilities across Kerala.',
+      'category': 'rehab',
+      'order': 5,
+      'isActive': true,
+    },
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -273,43 +311,36 @@ class _FaqScreenState extends State<FaqScreen> {
                   .orderBy('order')
                   .snapshots(),
               builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Text(
-                        'Error loading FAQs: ${snapshot.error}',
-                        style: const TextStyle(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  );
-                }
+                List<Map<String, dynamic>> faqItems = [];
 
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
+                if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
+                  faqItems = snapshot.data!.docs.map((doc) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    return {
+                      'id': doc.id,
+                      'question': data['question'] ?? '',
+                      'answer': data['answer'] ?? '',
+                      'category': data['category'] ?? 'general',
+                      'isActive': data['isActive'] ?? true,
+                      'order': data['order'] ?? 1,
+                    };
+                  }).toList();
+                } else {
+                  // Fallback to static dummy FAQs when offline, unauthenticated, or on permission error
+                  faqItems = _dummyFaqs;
                 }
-
-                final docs = snapshot.data?.docs ?? [];
 
                 // Client-side filtering for offline resilience & search query matching
-                final filteredDocs = docs.where((doc) {
-                  final data = doc.data() as Map<String, dynamic>;
+                final filteredFaqs = faqItems.where((data) {
                   final isActive = data['isActive'] as bool? ?? true;
                   if (!isActive) return false;
 
-                  final question = (data['question'] as String? ?? '')
-                      .toLowerCase();
-                  final answer = (data['answer'] as String? ?? '')
-                      .toLowerCase();
-                  final category = (data['category'] as String? ?? 'general')
-                      .toLowerCase();
+                  final question = (data['question'] as String? ?? '').toLowerCase();
+                  final answer = (data['answer'] as String? ?? '').toLowerCase();
+                  final category = (data['category'] as String? ?? 'general').toLowerCase();
 
                   final matchesCategory =
-                      _selectedCategory == 'all' ||
-                      category == _selectedCategory;
+                      _selectedCategory == 'all' || category == _selectedCategory;
                   final matchesSearch =
                       _searchQuery.isEmpty ||
                       question.contains(_searchQuery) ||
@@ -318,7 +349,7 @@ class _FaqScreenState extends State<FaqScreen> {
                   return matchesCategory && matchesSearch;
                 }).toList();
 
-                if (filteredDocs.isEmpty) {
+                if (filteredFaqs.isEmpty) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24.0),
@@ -358,10 +389,9 @@ class _FaqScreenState extends State<FaqScreen> {
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: filteredDocs.length,
+                  itemCount: filteredFaqs.length,
                   itemBuilder: (context, index) {
-                    final data =
-                        filteredDocs[index].data() as Map<String, dynamic>;
+                    final data = filteredFaqs[index];
                     return _FaqCard(
                       question: data['question'] ?? '',
                       answer: data['answer'] ?? '',

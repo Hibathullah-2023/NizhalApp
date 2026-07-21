@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../constants/app_colors.dart';
-import '../../constants/app_constants.dart';
+import '../../core/errors/app_exceptions.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
 
@@ -178,22 +177,11 @@ class _LoginScreenState extends State<LoginScreen>
           context.go('/report');
       }
     } catch (e) {
-      final errorMsg = e.toString();
+      final appEx = ExceptionMapper.map(e);
+      final errorMsg = appEx.message;
 
-      // Determine if account exists by querying Firestore
-      bool accountExists = true;
-      try {
-        final emailQuery = await FirebaseFirestore.instance
-            .collection(AppConstants.usersCollection)
-            .where('email', isEqualTo: _emailController.text.trim())
-            .limit(1)
-            .get();
-        if (emailQuery.docs.isEmpty) {
-          accountExists = false;
-        }
-      } catch (_) {}
-
-      if (!accountExists || errorMsg.contains('user-not-found') || errorMsg.contains('No account found')) {
+      if (errorMsg.contains('No account found') ||
+          errorMsg.contains('user-not-found')) {
         if (mounted) {
           _showAccountDoesNotExistDialog(
             'This account does not exist. Would you like to go to the registration page to create one?',
@@ -201,7 +189,7 @@ class _LoginScreenState extends State<LoginScreen>
         }
       } else {
         setState(() {
-          _errorMessage = errorMsg.replaceAll('Exception: ', '');
+          _errorMessage = errorMsg;
         });
       }
     } finally {

@@ -184,6 +184,44 @@ class ReportService {
 
     await batch.commit();
 
+    // Create real-time notification for Admin or Authority
+    try {
+      final notifRef = _firestore.collection('notifications').doc();
+      if (shouldBypass && assignedAuthorityUid != null) {
+        await notifRef.set({
+          'id': notifRef.id,
+          'title': 'New Bypassed Case: $reportId',
+          'body':
+              'High priority $priority report in ${district ?? "district"} auto-assigned to you.',
+          'timestamp': FieldValue.serverTimestamp(),
+          'target': assignedAuthorityUid,
+          'senderId': reporterUid,
+          'senderRole': 'user',
+          'type': 'case_assigned',
+          'reportId': reportId,
+          'status': initialStatus,
+          'isRead': false,
+        });
+      } else {
+        await notifRef.set({
+          'id': notifRef.id,
+          'title': 'New Incident Reported: $reportId',
+          'body':
+              'A new $category crime report in ${district ?? "district"} requires admin review.',
+          'timestamp': FieldValue.serverTimestamp(),
+          'target': 'admin',
+          'senderId': reporterUid,
+          'senderRole': 'user',
+          'type': 'new_report',
+          'reportId': reportId,
+          'status': initialStatus,
+          'isRead': false,
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to create submission notification: $e');
+    }
+
     // Synchronize to Realtime Database
     try {
       final Map<String, dynamic> rtdbData = {
@@ -514,7 +552,27 @@ class ReportService {
 
     await batch.commit();
 
-    // Trigger notification
+    // Trigger notification to assigned Authority
+    try {
+      final authNotifRef = _firestore.collection('notifications').doc();
+      await authNotifRef.set({
+        'id': authNotifRef.id,
+        'title': 'New Case Assigned: $reportId',
+        'body': 'An Admin assigned report $reportId to you for investigation.',
+        'timestamp': FieldValue.serverTimestamp(),
+        'target': authorityUid,
+        'senderId': adminUid,
+        'senderRole': 'admin',
+        'type': 'case_assigned',
+        'reportId': reportId,
+        'status': AppConstants.statusAssigned,
+        'isRead': false,
+      });
+    } catch (e) {
+      debugPrint('Failed to send notification to authority: $e');
+    }
+
+    // Trigger notification to Citizen
     await _createStatusNotification(
       reportId: reportId,
       status: AppConstants.statusAssigned,

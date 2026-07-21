@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'constants/app_theme.dart';
 import 'constants/app_colors.dart';
@@ -14,6 +15,7 @@ import 'router/app_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
   // Set system UI overlay style immediately
   SystemChrome.setSystemUIOverlayStyle(
@@ -42,8 +44,11 @@ class NizhalApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Determine Auth Mode (Mock or Firebase) based on initialization success and dotenv setting
-    final isMock = !isFirebaseInitialized || (dotenv.env['AUTH_MODE'] == 'mock');
-    final AuthService authService = isMock ? MockAuthService() : FirebaseAuthService();
+    final isMock =
+        !isFirebaseInitialized || (dotenv.env['AUTH_MODE'] == 'mock');
+    final AuthService authService = isMock
+        ? MockAuthService()
+        : FirebaseAuthService();
 
     return MultiProvider(
       providers: [

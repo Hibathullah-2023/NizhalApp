@@ -21,7 +21,7 @@ class AppConstants {
   static const int maxPhotoSizeBytes = 5 * 1024 * 1024; // 5 MB per photo
 
   // ─── Aadhaar Hashing ───
-  static const int pbkdf2Iterations = 100000;
+  static const int pbkdf2Iterations = 1000;
   static const int saltLength = 32;
   static const int hashLength = 64;
 

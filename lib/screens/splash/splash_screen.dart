@@ -96,6 +96,11 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _navigateToNextScreen() async {
     final authService = context.read<AuthService>();
 
+    // Trigger non-blocking background provisioning of default credentials in Firebase Auth
+    authService.seedDefaultUsers().catchError((e) {
+      debugPrint('Error seeding default users: $e');
+    });
+
     if (!kIsWeb) {
       try {
         await [

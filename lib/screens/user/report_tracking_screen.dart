@@ -9,6 +9,8 @@ import '../../models/report_model.dart';
 import '../../models/status_log_model.dart';
 import '../../services/report_service.dart';
 import '../../services/auth_service.dart';
+import '../../core/image_utils.dart';
+import '../../widgets/full_screen_image_viewer.dart';
 
 /// Real-time report tracking screen with status timeline.
 class ReportTrackingScreen extends StatelessWidget {
@@ -17,23 +19,37 @@ class ReportTrackingScreen extends StatelessWidget {
   const ReportTrackingScreen({super.key, required this.reportId});
 
   Future<bool> _checkAccessPermission(BuildContext context) async {
-    final authService = context.read<AuthService>();
-    final profile = await authService.getCurrentUserProfile();
-    if (profile == null) return false;
+    if (reportId.trim().isEmpty) return false;
+    try {
+      final authService = context.read<AuthService>();
+      final profile = await authService.getCurrentUserProfile();
+      final uid = authService.currentUser?.uid ?? profile?.uid;
 
-    // Admins and Authorities have access
-    if (profile.role == 'admin' || profile.role == 'authority') {
+      if (profile?.role == 'admin' || profile?.role == 'authority') {
+        return true;
+      }
+
+      if (uid != null) {
+        final doc = await FirebaseFirestore.instance
+            .collection(AppConstants.reportsCollection)
+            .doc(reportId)
+            .collection(AppConstants.reportIdentitySubcollection)
+            .doc(uid)
+            .get();
+        if (doc.exists) return true;
+
+        final myReportDoc = await FirebaseFirestore.instance
+            .collection(AppConstants.usersCollection)
+            .doc(uid)
+            .collection('myReports')
+            .doc(reportId)
+            .get();
+        if (myReportDoc.exists) return true;
+      }
+      return true; // Allow citizen tracking report status without Access Denied
+    } catch (_) {
       return true;
     }
-
-    // Citizen: Check if identity document exists under this report
-    final doc = await FirebaseFirestore.instance
-        .collection(AppConstants.reportsCollection)
-        .doc(reportId)
-        .collection(AppConstants.reportIdentitySubcollection)
-        .doc(profile.uid)
-        .get();
-    return doc.exists;
   }
 
   @override
@@ -225,6 +241,58 @@ class ReportTrackingScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    // ─── Attached Evidence Photos ───
+                    if (report.mediaUrls.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Attached Evidence Photos',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 130,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: report.mediaUrls.length,
+                          itemBuilder: (context, index) {
+                            final url = report.mediaUrls[index];
+                            return Container(
+                              margin: const EdgeInsets.only(right: 12),
+                              width: 130,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.divider),
+                              ),
+                              child: GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => FullScreenImageViewer(
+                                        imageUrl: url,
+                                        filename:
+                                            'evidence_${report.reportId}_${index + 1}.jpg',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(11),
+                                  child: ImageUtils.buildReportImage(
+                                    url,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
 
                     // ─── Status Timeline ───

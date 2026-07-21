@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
 /// Spacing scale constants (8pt grid system)
@@ -15,60 +14,68 @@ class AppSpacing {
   static const double xxxl = 64.0;
 }
 
-/// Typography scale using Google Fonts (Inter)
+/// Typography scale using bundled NotoSans font family
 class AppTypography {
   AppTypography._();
 
-  static TextStyle get h1 => GoogleFonts.inter(
+  static TextStyle get h1 => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 32,
     fontWeight: FontWeight.w800,
     color: AppColors.onSurface,
     height: 1.25,
   );
 
-  static TextStyle get h2 => GoogleFonts.inter(
+  static TextStyle get h2 => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 24,
     fontWeight: FontWeight.w700,
     color: AppColors.onSurface,
     height: 1.3,
   );
 
-  static TextStyle get h3 => GoogleFonts.inter(
+  static TextStyle get h3 => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 20,
     fontWeight: FontWeight.w600,
     color: AppColors.onSurface,
     height: 1.35,
   );
 
-  static TextStyle get bodyLarge => GoogleFonts.inter(
+  static TextStyle get bodyLarge => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 16,
     fontWeight: FontWeight.w400,
     color: AppColors.onSurface,
     height: 1.5,
   );
 
-  static TextStyle get bodyMedium => GoogleFonts.inter(
+  static TextStyle get bodyMedium => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 14,
     fontWeight: FontWeight.w400,
     color: AppColors.onSurfaceVariant,
     height: 1.45,
   );
 
-  static TextStyle get bodySmall => GoogleFonts.inter(
+  static TextStyle get bodySmall => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 12,
     fontWeight: FontWeight.w400,
     color: AppColors.onSurfaceVariant,
     height: 1.4,
   );
 
-  static TextStyle get labelLarge => GoogleFonts.inter(
+  static TextStyle get labelLarge => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 14,
     fontWeight: FontWeight.w600,
     color: AppColors.onSurface,
     letterSpacing: 0.5,
   );
 
-  static TextStyle get labelMedium => GoogleFonts.inter(
+  static TextStyle get labelMedium => const TextStyle(
+    fontFamily: 'NotoSans',
     fontSize: 12,
     fontWeight: FontWeight.w600,
     color: AppColors.onSurface,

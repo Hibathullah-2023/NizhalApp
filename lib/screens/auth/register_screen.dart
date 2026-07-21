@@ -126,8 +126,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       // Show success and navigate
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Account created successfully!'),
-          backgroundColor: AppColors.secondaryContainer,
+          content: Text(
+            'Account created successfully!',
+            style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: Colors.white,
+          behavior: SnackBarBehavior.floating,
         ),
       );
 
@@ -189,7 +193,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           return false;
         }
         if (!RegExp(
-          r'^[^@]+@[^@]+\.[^@]+',
+          r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
         ).hasMatch(_emailController.text.trim())) {
           setState(() => _errorMessage = 'Enter a valid email address.');
           return false;

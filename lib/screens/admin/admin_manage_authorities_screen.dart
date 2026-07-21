@@ -45,6 +45,7 @@ class _AdminManageAuthoritiesScreenState
                 SizedBox(
                   width: 145,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _jurisdictionFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
                     style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -64,6 +65,7 @@ class _AdminManageAuthoritiesScreenState
                         value: null,
                         child: Text(
                           'All Districts',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: AppColors.onSurfaceVariant),
                         ),
                       ),
@@ -72,6 +74,7 @@ class _AdminManageAuthoritiesScreenState
                           value: d,
                           child: Text(
                             d,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white),
                           ),
                         );
@@ -87,6 +90,7 @@ class _AdminManageAuthoritiesScreenState
                 SizedBox(
                   width: 145,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _specializationFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
                     style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -106,6 +110,7 @@ class _AdminManageAuthoritiesScreenState
                         value: null,
                         child: Text(
                           'All Roles',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: AppColors.onSurfaceVariant),
                         ),
                       ),
@@ -113,6 +118,7 @@ class _AdminManageAuthoritiesScreenState
                         value: 'narcotics',
                         child: Text(
                           'Narcotics',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
@@ -120,6 +126,7 @@ class _AdminManageAuthoritiesScreenState
                         value: 'patrol',
                         child: Text(
                           'Patrol',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
@@ -127,6 +134,7 @@ class _AdminManageAuthoritiesScreenState
                         value: 'investigation',
                         child: Text(
                           'Investigation',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
@@ -141,6 +149,7 @@ class _AdminManageAuthoritiesScreenState
                 SizedBox(
                   width: 145,
                   child: DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _assignmentFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
                     style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -160,20 +169,23 @@ class _AdminManageAuthoritiesScreenState
                         value: null,
                         child: Text(
                           'All Assignment',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: AppColors.onSurfaceVariant),
                         ),
                       ),
                       DropdownMenuItem<String>(
                         value: 'assigned',
                         child: Text(
-                          'Assigned (Active)',
+                          'Assigned',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
                       DropdownMenuItem<String>(
                         value: 'unassigned',
                         child: Text(
-                          'Unassigned (No Cases)',
+                          'Unassigned',
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: Colors.white),
                         ),
                       ),
@@ -489,9 +501,11 @@ class _AuthorityCard extends StatelessWidget {
                     color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
                   ),
                 ),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    if (authority.jurisdiction != null) ...[
+                    if (authority.jurisdiction != null)
                       Text(
                         authority.jurisdiction!,
                         style: const TextStyle(
@@ -499,8 +513,6 @@ class _AuthorityCard extends StatelessWidget {
                           color: AppColors.tertiary,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                    ],
                     Text(
                       '${authority.assignedCaseCount} cases',
                       style: TextStyle(

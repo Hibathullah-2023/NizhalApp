@@ -1,6 +1,7 @@
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import '../core/config/environment.dart';
 
 /// Gemini AI Chat Service for Rehabilitation Support.
 ///
@@ -123,43 +124,63 @@ TOPICS YOU MUST DECLINE:
   /// Initialize the Gemini model and start a chat session.
   Future<void> initialize() async {
     if (_isInitialized) return;
-    _apiKey = dotenv.env['GEMINI_API_KEY'];
+
+    _apiKey = Environment.geminiKey;
+    if (_apiKey == null || _apiKey!.isEmpty) {
+      _apiKey = dotenv.env['GEMINI_API_KEY'];
+    }
+
     if (_apiKey == null || _apiKey!.isEmpty) {
       _initError = 'Gemini API key not configured. Using offline mode.';
       debugPrint(_initError);
       return;
     }
 
-    try {
-      _model = GenerativeModel(
-        model: 'gemini-flash-lite-latest',
-        apiKey: _apiKey!,
-        systemInstruction: Content.system(_systemInstruction),
-        generationConfig: GenerationConfig(
-          temperature: 0.7,
-          topK: 40,
-          topP: 0.95,
-          maxOutputTokens: 1024,
-        ),
-        safetySettings: [
-          SafetySetting(HarmCategory.harassment, HarmBlockThreshold.medium),
-          SafetySetting(HarmCategory.hateSpeech, HarmBlockThreshold.medium),
-          SafetySetting(HarmCategory.dangerousContent, HarmBlockThreshold.low),
-          SafetySetting(
-            HarmCategory.sexuallyExplicit,
-            HarmBlockThreshold.medium,
-          ),
-        ],
-      );
+    const modelCandidates = [
+      'gemini-flash-lite-latest',
+      'gemini-3.6-flash',
+    ];
 
-      _chat = _model!.startChat(history: []);
-      _isInitialized = true;
-      _initError = null;
-      debugPrint('Gemini Chat Service initialized successfully.');
-    } catch (e) {
-      _initError = 'Failed to initialize Gemini: $e';
-      debugPrint(_initError);
+    for (final modelName in modelCandidates) {
+      try {
+        _model = GenerativeModel(
+          model: modelName,
+          apiKey: _apiKey!,
+          systemInstruction: Content.system(_systemInstruction),
+          generationConfig: GenerationConfig(
+            temperature: 0.7,
+            topK: 40,
+            topP: 0.95,
+            maxOutputTokens: 1024,
+          ),
+          safetySettings: [
+            SafetySetting(HarmCategory.harassment, HarmBlockThreshold.medium),
+            SafetySetting(HarmCategory.hateSpeech, HarmBlockThreshold.medium),
+            SafetySetting(
+              HarmCategory.dangerousContent,
+              HarmBlockThreshold.low,
+            ),
+            SafetySetting(
+              HarmCategory.sexuallyExplicit,
+              HarmBlockThreshold.medium,
+            ),
+          ],
+        );
+
+        _chat = _model!.startChat(history: []);
+        _isInitialized = true;
+        _initError = null;
+        debugPrint(
+          'Gemini Chat Service initialized successfully using $modelName.',
+        );
+        return;
+      } catch (e) {
+        debugPrint('Failed to initialize Gemini with model $modelName: $e');
+      }
     }
+
+    _initError = 'All Gemini model candidates failed to initialize.';
+    debugPrint(_initError);
   }
 
   /// Whether the service is ready to send messages.
@@ -171,6 +192,10 @@ TOPICS YOU MUST DECLINE:
   /// Send a message and get a response from Gemini.
   /// Returns the AI response text, or a fallback if the API is unavailable.
   Future<String> sendMessage(String userMessage) async {
+    if (!_isInitialized) {
+      await initialize();
+    }
+
     if (!isReady) {
       return _getFallbackResponse(userMessage);
     }
@@ -185,6 +210,17 @@ TOPICS YOU MUST DECLINE:
       return text;
     } catch (e) {
       debugPrint('Gemini API error: $e');
+      // If session failed, attempt re-initialization once
+      try {
+        _isInitialized = false;
+        await initialize();
+        if (isReady) {
+          final retryResp = await _chat!.sendMessage(Content.text(userMessage));
+          if (retryResp.text != null && retryResp.text!.isNotEmpty) {
+            return retryResp.text!;
+          }
+        }
+      } catch (_) {}
       return _getFallbackResponse(userMessage);
     }
   }

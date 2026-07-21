@@ -53,15 +53,25 @@ class NotificationService {
           }
 
           final target = data['target'];
-          // Skip if target is someone else, or if the notification is sent by the current user
-          if (target == 'all' || target == userUid) {
+          final isTargetMatch = target == 'all' ||
+              target == userUid ||
+              (role == 'admin' && target == 'admin') ||
+              (role == 'authority' && target == 'authority');
+
+          if (isTargetMatch) {
             final senderId = data['senderId'];
             if (senderId == userUid) continue; // Don't notify the sender
 
             final title = data['title'] ?? 'New Alert';
             final body = data['body'] ?? '';
             if (context.mounted) {
-              _showPopup(context, title, body, reportId: data['reportId'], role: role);
+              _showPopup(
+                context,
+                title,
+                body,
+                reportId: data['reportId'],
+                role: role,
+              );
             }
           }
         }
@@ -80,11 +90,11 @@ class NotificationService {
     if (context == null) return;
 
     if (role == AppConstants.roleAdmin) {
-      context.push('/admin/report/$reportId');
+      context.go('/admin/report/$reportId');
     } else if (role == AppConstants.roleAuthority) {
-      context.push('/authority/case/$reportId');
+      context.go('/authority/case/$reportId');
     } else {
-      context.push('/track/$reportId');
+      context.go('/track/$reportId');
     }
   }
 

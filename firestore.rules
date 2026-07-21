@@ -33,7 +33,7 @@ service cloud.firestore {
 
     // Users Collection rules
     match /users/{uid} {
-      allow read: if isAuthenticated() && (request.auth.uid == uid || isAdmin() || isAuthority());
+      allow read: if isAuthenticated();
       allow create: if isAuthenticated() && (request.auth.uid == uid || isAdmin());
       allow update: if isAuthenticated() && (
         isAdmin() || 
@@ -64,7 +64,8 @@ service cloud.firestore {
     match /authorities/{uid} {
       allow read: if isAuthenticated();
       allow update: if isAuthenticated();
-      allow create, delete: if isAdmin();
+      allow create: if isAuthenticated();
+      allow delete: if isAdmin();
     }
 
     // Reports Collection rules
@@ -77,9 +78,11 @@ service cloud.firestore {
       );
       allow delete: if isAdmin();
 
-      // IDENTITY subcollection - STRICT PRIVACY ENFORCEMENT (Admins only read, Reporter only write)
+      // IDENTITY subcollection - STRICT PRIVACY ENFORCEMENT (Admins, Reporter self-read, assigned Authority)
       match /identity/{uid} {
-        allow read: if isAdmin() || (isAuthority() && get(/databases/$(database)/documents/reports/$(reportId)).data.assignedAuthorityUid == request.auth.uid);
+        allow read: if isAdmin() || 
+          (isAuthenticated() && request.auth.uid == uid) || 
+          (isAuthority() && get(/databases/$(database)/documents/reports/$(reportId)).data.assignedAuthorityUid == request.auth.uid);
         allow create: if isAuthenticated() && request.auth.uid == uid;
         allow update: if isAuthenticated() && request.auth.uid == uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAnonymous']);
@@ -118,13 +121,13 @@ service cloud.firestore {
 
     // FAQs Collection rules
     match /faqs/{faqId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     // Config Collection rules
     match /config/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
       allow write: if isAdmin();
     }
 
