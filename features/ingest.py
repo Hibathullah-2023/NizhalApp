@@ -23,7 +23,7 @@ def ingest_documents():
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=1500,
         chunk_overlap=300,
-        separators=["\n\n", "\n", "(?<=\. )", " ", ""]
+        separators=["\n\n", "\n", r"(?<=\. )", " ", ""]
     )
     chunks = text_splitter.split_documents(documents)
     print(f"Generated {len(chunks)} text chunks.")

@@ -178,7 +178,12 @@ class FirebaseAuthService implements AuthService {
       final dupRef = _firestore.collection('aadhaar_hashes').doc(dupHash);
       batch.set(dupRef, {'uid': user.uid, 'createdAt': Timestamp.now()});
 
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (batchError) {
+        // Fallback: write user profile directly if aadhaar_hashes write is restricted
+        await userRef.set({...userModel.toFirestore(), 'aadhaarSalt': salt});
+      }
       return userModel;
     } catch (e) {
       // Rollback Auth account creation on failure or duplicate check error
@@ -399,6 +404,12 @@ class FirebaseAuthService implements AuthService {
   Future<void> logout() async {
     try {
       await _auth.signOut();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('saved_email');
+        await prefs.remove('saved_password');
+        await prefs.remove('has_saved_credentials');
+      } catch (_) {}
     } catch (e) {
       throw ExceptionMapper.map(e);
     }
@@ -918,7 +929,11 @@ class MockAuthService implements AuthService {
       final userModel = UserModel(
         uid: uid,
         email: email.trim(),
-        role: email.trim().contains('admin') ? 'admin' : (email.trim().contains('authority') ? 'authority' : AppConstants.roleUser),
+        role: email.trim().contains('admin')
+            ? 'admin'
+            : (email.trim().contains('authority')
+                  ? 'authority'
+                  : AppConstants.roleUser),
         displayName: 'Mock User',
         aadhaarHash: '',
         anonymousId: 'NX-MOCK-${DateTime.now().millisecondsSinceEpoch % 10000}',

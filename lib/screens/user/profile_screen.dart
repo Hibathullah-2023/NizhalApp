@@ -213,15 +213,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: () => context.push('/help'),
                 ),
                 const SizedBox(height: 8),
-                if (user.role == 'admin') ...[
-                  _SettingCard(
-                    icon: Icons.question_answer_outlined,
-                    title: 'Manage FAQs',
-                    subtitle: 'Add, edit, or delete FAQ articles',
-                    onTap: () => context.push('/admin/faqs'),
-                  ),
-                  const SizedBox(height: 8),
-                ],
                 _SettingCard(
                   icon: Icons.description_outlined,
                   title: 'Terms & Conditions',

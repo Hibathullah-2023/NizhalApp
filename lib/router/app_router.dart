@@ -26,7 +26,6 @@ import '../screens/authority/authority_case_detail_screen.dart';
 import '../screens/shared/kerala_map_screen.dart';
 import '../screens/shared/notifications_screen.dart';
 import '../screens/shared/faq_screen.dart';
-import '../screens/admin/admin_manage_faqs_screen.dart';
 import '../screens/user/rehab_chat_screen.dart';
 import '../screens/user/rehab_centres_screen.dart';
 
@@ -95,10 +94,6 @@ class AppRouter {
           builder: (context, state) => const NotificationsScreen(),
         ),
         GoRoute(path: '/help', builder: (context, state) => const FaqScreen()),
-        GoRoute(
-          path: '/admin/faqs',
-          builder: (context, state) => const AdminManageFaqsScreen(),
-        ),
 
         // ─── End User Shell ───
         ShellRoute(

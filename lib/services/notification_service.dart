@@ -53,7 +53,8 @@ class NotificationService {
           }
 
           final target = data['target'];
-          final isTargetMatch = target == 'all' ||
+          final isTargetMatch =
+              target == 'all' ||
               target == userUid ||
               (role == 'admin' && target == 'admin') ||
               (role == 'authority' && target == 'authority');
@@ -174,6 +175,14 @@ class NotificationService {
           print('User granted notification permissions');
         }
 
+        try {
+          await _fcm.setForegroundNotificationPresentationOptions(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
+        } catch (_) {}
+
         // 2. Save/Update FCM token
         try {
           await _saveTokenToDatabase(userUid);
@@ -208,8 +217,8 @@ class NotificationService {
 
         // 6. Handle notification click when app is in background but opened
         await _onMessageOpenedAppSubscription?.cancel();
-        _onMessageOpenedAppSubscription =
-            FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _onMessageOpenedAppSubscription = FirebaseMessaging.onMessageOpenedApp
+            .listen((RemoteMessage message) {
               if (kDebugMode) {
                 print('Notification clicked: ${message.data}');
               }

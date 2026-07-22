@@ -48,7 +48,11 @@ class _AdminManageAuthoritiesScreenState
                     isExpanded: true,
                     initialValue: _jurisdictionFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Jurisdiction',
                       labelStyle: TextStyle(
@@ -66,7 +70,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'All Districts',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.onSurfaceVariant),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       ...KeralaLocations.districts.map((d) {
@@ -75,7 +79,7 @@ class _AdminManageAuthoritiesScreenState
                           child: Text(
                             d,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white),
+                            style: const TextStyle(color: Colors.black),
                           ),
                         );
                       }),
@@ -93,7 +97,11 @@ class _AdminManageAuthoritiesScreenState
                     isExpanded: true,
                     initialValue: _specializationFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Specialization',
                       labelStyle: TextStyle(
@@ -111,7 +119,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'All Roles',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.onSurfaceVariant),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       const DropdownMenuItem<String>(
@@ -119,7 +127,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'Narcotics',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       const DropdownMenuItem<String>(
@@ -127,7 +135,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'Patrol',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       const DropdownMenuItem<String>(
@@ -135,7 +143,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'Investigation',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                     ],
@@ -152,7 +160,11 @@ class _AdminManageAuthoritiesScreenState
                     isExpanded: true,
                     initialValue: _assignmentFilter,
                     dropdownColor: AppColors.surfaceContainerHigh,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                     decoration: const InputDecoration(
                       labelText: 'Assignment',
                       labelStyle: TextStyle(
@@ -170,7 +182,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'All Assignment',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: AppColors.onSurfaceVariant),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       DropdownMenuItem<String>(
@@ -178,7 +190,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'Assigned',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                       DropdownMenuItem<String>(
@@ -186,7 +198,7 @@ class _AdminManageAuthoritiesScreenState
                         child: Text(
                           'Unassigned',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white),
+                          style: TextStyle(color: Colors.black),
                         ),
                       ),
                     ],

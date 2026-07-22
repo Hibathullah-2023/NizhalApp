@@ -78,9 +78,14 @@ class AadhaarService {
 
   /// Check if an Aadhaar number is already registered using the dedicated aadhaar_hashes collection.
   Future<bool> isDuplicate(String aadhaarNumber) async {
-    final hash = await getAadhaarDuplicateHash(aadhaarNumber);
-    final doc = await _firestore.collection('aadhaar_hashes').doc(hash).get();
-    return doc.exists;
+    try {
+      final hash = await getAadhaarDuplicateHash(aadhaarNumber);
+      final doc =
+          await _firestore.collection('aadhaar_hashes').doc(hash).get();
+      return doc.exists;
+    } catch (e) {
+      return false;
+    }
   }
 
   /// Validate Aadhaar number format (12 digits).

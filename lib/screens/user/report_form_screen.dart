@@ -77,46 +77,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     if (_currentStep < _totalSteps - 1) {
       setState(() {
         _currentStep++;
-        if (_currentStep == 3) {
-          _promptLocationPermission();
-        }
       });
-    }
-  }
-
-  Future<void> _promptLocationPermission() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Enable Location services'),
-          content: const Text(
-            'Nizhal needs location access to pinpoint incident coordinates and suggest nearest authorities.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Skip'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(context);
-                final newPermission = await Geolocator.requestPermission();
-                if (newPermission == LocationPermission.whileInUse ||
-                    newPermission == LocationPermission.always) {
-                  _getCurrentLocation();
-                }
-              },
-              child: const Text('Allow'),
-            ),
-          ],
-        ),
-      );
-    } else if (permission == LocationPermission.whileInUse ||
-        permission == LocationPermission.always) {
-      _getCurrentLocation();
     }
   }
 
@@ -234,10 +195,14 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       });
 
       if (mounted) {
-        AppToast.showSuccess(
-          context,
-          'Location detected: $detectedVillage, $detectedDistrict',
-        );
+        if (_isOutsideKerala()) {
+          _showOutsideKeralaDialog();
+        } else {
+          AppToast.showSuccess(
+            context,
+            'Location detected: $detectedVillage, $detectedDistrict',
+          );
+        }
       }
     } catch (e) {
       String msg = 'Failed to get location details: $e';
@@ -299,20 +264,30 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         }
         return true;
       case 3: // Location
+        if (_isOutsideKerala()) {
+          _showOutsideKeralaDialog();
+          return false;
+        }
         if (_stateController.text.trim().isEmpty) {
-          _showError('State is required.');
+          _showError('State is mandatory.');
           return false;
         }
         if (_districtController.text.trim().isEmpty) {
-          _showError('District is required.');
+          _showError('District is mandatory.');
           return false;
         }
         if (_villageController.text.trim().isEmpty) {
-          _showError('Area is required.');
+          _showError('Area is mandatory.');
           return false;
         }
         if (_landmarkController.text.trim().isEmpty) {
-          _showError('Landmark is required.');
+          _showError('Landmark is mandatory.');
+          return false;
+        }
+        if (_gpsCoordinates != null &&
+            (_latitudeController.text.trim().isEmpty ||
+                _longitudeController.text.trim().isEmpty)) {
+          _showError('Latitude and Longitude are mandatory for GPS mode.');
           return false;
         }
         return true;
@@ -321,6 +296,59 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       default:
         return true;
     }
+  }
+
+  bool _isOutsideKerala() {
+    final stateText = _stateController.text.trim().toLowerCase();
+    if (stateText.isNotEmpty && stateText != 'kerala') {
+      return true;
+    }
+    if (_gpsCoordinates != null) {
+      final lat = _gpsCoordinates!.latitude;
+      final lng = _gpsCoordinates!.longitude;
+      if (lat < 8.0 || lat > 13.0 || lng < 74.5 || lng > 77.8) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _showOutsideKeralaDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.location_off, color: Colors.amber),
+            SizedBox(width: 10),
+            Text(
+              'Location Restricted',
+              style: TextStyle(
+                color: AppColors.onSurface,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Outside Kerala reporting feature coming soon.',
+          style: TextStyle(color: AppColors.onSurfaceVariant, fontSize: 14),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.secondary,
+              foregroundColor: AppColors.onSecondary,
+            ),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showError(String msg) {
@@ -981,34 +1009,63 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         ),
         const SizedBox(height: 24),
 
-        // Fetch Location Button
-        SizedBox(
-          width: double.infinity,
-          height: 56,
-          child: OutlinedButton.icon(
-            onPressed: _isSubmitting ? null : _getCurrentLocation,
-            icon: _isSubmitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(AppColors.tertiary),
-                    ),
-                  )
-                : const Icon(Icons.my_location, color: AppColors.tertiary),
-            label: Text(
-              _isSubmitting ? 'Fetching Location...' : 'Fetch Location',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.all(16),
-              side: const BorderSide(color: AppColors.tertiary, width: 1.5),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        // Fetch Location Button with Reminder
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: OutlinedButton.icon(
+                onPressed: _isSubmitting ? null : _getCurrentLocation,
+                icon: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation(
+                            AppColors.tertiary,
+                          ),
+                        ),
+                      )
+                    : const Icon(Icons.my_location, color: AppColors.tertiary),
+                label: Text(
+                  _isSubmitting
+                      ? 'Fetching Location...'
+                      : 'Fetch Current Location',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.all(16),
+                  side: const BorderSide(color: AppColors.tertiary, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
               ),
             ),
-          ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 13,
+                  color: AppColors.tertiary.withValues(alpha: 0.9),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Reminder: Use current location now',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.tertiary.withValues(alpha: 0.9),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
         const SizedBox(height: 24),
 
@@ -1021,7 +1078,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                 readOnly: true,
                 style: const TextStyle(color: AppColors.onSurface),
                 decoration: const InputDecoration(
-                  labelText: 'Latitude (GPS)',
+                  labelText: 'Latitude (GPS) *',
                   prefixIcon: Icon(
                     Icons.location_on_outlined,
                     color: AppColors.onSurfaceVariant,
@@ -1036,7 +1093,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                 readOnly: true,
                 style: const TextStyle(color: AppColors.onSurface),
                 decoration: const InputDecoration(
-                  labelText: 'Longitude (GPS)',
+                  labelText: 'Longitude (GPS) *',
                   prefixIcon: Icon(
                     Icons.location_on_outlined,
                     color: AppColors.onSurfaceVariant,
@@ -1101,41 +1158,6 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   labelText: 'Area / Village *',
                   prefixIcon: Icon(
                     Icons.holiday_village_outlined,
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // Ward & Pincode
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _wardController,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Ward (optional)',
-                  prefixIcon: Icon(
-                    Icons.room_outlined,
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _pincodeController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Pincode (optional)',
-                  prefixIcon: Icon(
-                    Icons.pin_outlined,
                     color: AppColors.onSurfaceVariant,
                   ),
                 ),

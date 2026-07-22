@@ -43,9 +43,7 @@ class NizhalApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Determine Auth Mode (Mock or Firebase) based on initialization success and dotenv setting
-    final isMock =
-        !isFirebaseInitialized || (dotenv.env['AUTH_MODE'] == 'mock');
+    final isMock = dotenv.env['AUTH_MODE'] == 'mock';
     final AuthService authService = isMock
         ? MockAuthService()
         : FirebaseAuthService();

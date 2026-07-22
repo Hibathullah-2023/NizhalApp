@@ -25,6 +25,9 @@ class _LoginScreenState extends State<LoginScreen>
   bool _isLoading = false;
   String? _errorMessage;
 
+  int _logoLongPressCount = 0;
+  DateTime? _lastLongPressTime;
+
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
@@ -54,6 +57,13 @@ class _LoginScreenState extends State<LoginScreen>
           setState(() {
             _emailController.text = email;
             _passwordController.text = password;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _emailController.clear();
+            _passwordController.clear();
           });
         }
       }
@@ -147,34 +157,47 @@ class _LoginScreenState extends State<LoginScreen>
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
+      // Don't allow admin login from the normal login screen
+      if (user.role == 'admin') {
+        await authService.logout();
 
-      // Save credentials for autofill on success
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Administrator Previlage restricted.';
+          });
+        }
+
+        return;
+      }
+
+      // Save credentials for non-admin users
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('saved_email', _emailController.text.trim());
         await prefs.setString('saved_password', _passwordController.text);
         await prefs.setBool('has_saved_credentials', true);
       } catch (e) {
-        debugPrint('Failed to save login credentials to SharedPreferences: $e');
+        debugPrint('Failed to save login credentials: $e');
       }
 
       if (!mounted) return;
 
-      // Initialize FCM notification service in background
+      // Initialize notifications
       try {
         NotificationService().initialize(user.uid, user.role);
       } catch (e) {
-        debugPrint('FCM initialization error in login: $e');
+        debugPrint('FCM initialization error: $e');
       }
 
-      // Route based on role
+      // Route users
       switch (user.role) {
-        case 'admin':
-          context.go('/admin');
         case 'authority':
           context.go('/authority');
+          break;
+
         default:
           context.go('/report');
+          break;
       }
     } catch (e) {
       final appEx = ExceptionMapper.map(e);
@@ -199,7 +222,206 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
+  void _onLogoLongPress() {
+    final now = DateTime.now();
 
+    if (_lastLongPressTime == null ||
+        now.difference(_lastLongPressTime!).inSeconds > 5) {
+      _logoLongPressCount = 0;
+    }
+
+    _lastLongPressTime = now;
+    _logoLongPressCount++;
+
+    if (_logoLongPressCount >= 3) {
+      _logoLongPressCount = 0;
+      _lastLongPressTime = null;
+      _showAdminLoginDialog();
+    }
+  }
+
+  void _showAdminLoginDialog() {
+    final adminEmailCtrl = TextEditingController();
+    final adminPasswordCtrl = TextEditingController();
+    bool isDialogLoading = false;
+    String? dialogError;
+    bool obscureAdminPass = true;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppColors.surfaceContainerHigh,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.admin_panel_settings, color: AppColors.secondary),
+                  SizedBox(width: 10),
+                  Text(
+                    'Administrative Login',
+                    style: TextStyle(
+                      color: AppColors.onSurface,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (dialogError != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          dialogError!,
+                          style: const TextStyle(
+                            color: AppColors.error,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: adminEmailCtrl,
+                      style: const TextStyle(color: AppColors.onSurface),
+                      decoration: const InputDecoration(
+                        labelText: 'Admin Email',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: adminPasswordCtrl,
+                      obscureText: obscureAdminPass,
+                      style: const TextStyle(color: AppColors.onSurface),
+                      decoration: InputDecoration(
+                        labelText: 'Admin Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            obscureAdminPass
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setDialogState(() {
+                              obscureAdminPass = !obscureAdminPass;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isDialogLoading
+                      ? null
+                      : () async {
+                          if (adminEmailCtrl.text.trim().isEmpty ||
+                              adminPasswordCtrl.text.isEmpty) {
+                            setDialogState(() {
+                              dialogError = 'Please enter admin credentials.';
+                            });
+                            return;
+                          }
+                          setDialogState(() {
+                            isDialogLoading = true;
+                            dialogError = null;
+                          });
+
+                          try {
+                            final authService = context.read<AuthService>();
+                            final user = await authService.login(
+                              email: adminEmailCtrl.text.trim(),
+                              password: adminPasswordCtrl.text,
+                            );
+
+                            if (user.role != 'admin') {
+                              await authService.logout();
+                              setDialogState(() {
+                                isDialogLoading = false;
+                                dialogError =
+                                    'Account does not have admin privileges.';
+                              });
+                              return;
+                            }
+
+                            try {
+                              final prefs =
+                                  await SharedPreferences.getInstance();
+                              await prefs.setString(
+                                'saved_email',
+                                adminEmailCtrl.text.trim(),
+                              );
+                              await prefs.setString(
+                                'saved_password',
+                                adminPasswordCtrl.text,
+                              );
+                              await prefs.setBool(
+                                'has_saved_credentials',
+                                true,
+                              );
+                            } catch (_) {}
+
+                            if (!mounted) return;
+                            try {
+                              NotificationService().initialize(
+                                user.uid,
+                                user.role,
+                              );
+                            } catch (_) {}
+
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            ctx.go('/admin');
+                          } catch (e) {
+                            final appEx = ExceptionMapper.map(e);
+                            setDialogState(() {
+                              isDialogLoading = false;
+                              dialogError = appEx.message;
+                            });
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondary,
+                    foregroundColor: AppColors.onSecondary,
+                  ),
+                  child: isDialogLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Admin Access'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,13 +443,16 @@ class _LoginScreenState extends State<LoginScreen>
                   Center(
                     child: Column(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.asset(
-                            'assets/images/logo.jpeg',
-                            width: 72,
-                            height: 72,
-                            fit: BoxFit.contain,
+                        GestureDetector(
+                          onLongPress: _onLogoLongPress,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Image.asset(
+                              'assets/images/logo.jpeg',
+                              width: 72,
+                              height: 72,
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 20),

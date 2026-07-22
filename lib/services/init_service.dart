@@ -12,7 +12,9 @@ bool isFirebaseInitialized = false;
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (_) {}
   debugPrint("Handling a background message: ${message.messageId}");
 }
@@ -25,23 +27,25 @@ Future<void> initApp() async {
     debugPrint('Dotenv load failed at startup (using offline fallbacks): $e');
   }
 
-  // 2. Initialize Firebase with safety wrapper and 5-second timeout
+  // 2. Initialize Firebase
   try {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 5));
+      );
     }
     isFirebaseInitialized = true;
   } catch (e) {
-    debugPrint('Firebase initialization failed or timed out: $e');
+    debugPrint('Firebase initialization failed: $e');
     isFirebaseInitialized = false;
   }
 
   // 3. Register background messaging handler if initialized
   if (isFirebaseInitialized) {
     try {
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
     } catch (e) {
       debugPrint('FCM background message registration error: $e');
     }
