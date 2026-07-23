@@ -10,6 +10,7 @@ import '../../constants/app_colors.dart';
 import '../../constants/kerala_locations.dart';
 import '../../services/auth_service.dart';
 import '../../services/websocket_chat_service.dart';
+import '../../services/gemini_chat_service.dart';
 
 /// Combined Rehabilitation screen featuring the AI Chatbot and the Nearby Centres Directory.
 class RehabChatScreen extends StatefulWidget {
@@ -31,22 +32,25 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
     _connectWebSocket();
   }
 
+  bool _isWsConnected = false;
+
   void _connectWebSocket() async {
-    // kIsWeb is imported automatically via material.dart.
-    // Use localhost for Web/iOS/Desktop, and 10.0.2.2 for the Android Emulator.
     final String wsUrl = kIsWeb
         ? "ws://localhost:8000/chat"
         : "ws://10.0.2.2:8000/chat";
 
     try {
       await _chatService.connect(wsUrl);
+      if (mounted) {
+        setState(() {
+          _isWsConnected = true;
+        });
+      }
 
       _chatService.onChunkReceived = (chunk, intent) {
         if (mounted) {
           setState(() {
             _isAiTyping = false;
-            // Append incoming streaming chunks to the last message if it's from AI,
-            // otherwise create a new AI message.
             if (_messages.isNotEmpty && _messages.last['sender'] == 'ai') {
               _messages.last['text'] = _messages.last['text'] + chunk;
             } else {
@@ -69,24 +73,19 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
         }
       };
 
-      _chatService.onError = (err) => _handleChatError();
+      _chatService.onError = (err) {
+        if (mounted) {
+          setState(() {
+            _isWsConnected = false;
+          });
+        }
+      };
     } catch (e) {
-      _handleChatError();
-    }
-  }
-
-  void _handleChatError() {
-    if (mounted) {
-      setState(() {
-        _isAiTyping = false;
-        _messages.add({
-          'sender': 'ai',
-          'text':
-              'I\'m having trouble connecting to the local server. Please ensure the backend is running at http://localhost:8000.',
-          'time': 'Just now',
+      if (mounted) {
+        setState(() {
+          _isWsConnected = false;
         });
-      });
-      _scrollToBottom();
+      }
     }
   }
 
@@ -213,24 +212,56 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
     },
   ];
 
-  void _sendMessage() {
+  void _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
     setState(() {
-      // 1. Add user's message bubble
       _messages.add({'sender': 'user', 'text': text, 'time': 'Just now'});
-
       _messageController.clear();
       _isAiTyping = true;
     });
 
     _scrollToBottom();
 
+    if (_isWsConnected && _chatService.isConnected) {
+      try {
+        _chatService.sendMessage(text);
+        return;
+      } catch (e) {
+        _isWsConnected = false;
+      }
+    }
+
+    // Direct failover to Gemini AI Chat when RAG WebSocket is down
     try {
-      _chatService.sendMessage(text);
+      final geminiService = context.read<GeminiChatService>();
+      final replyText = await geminiService.sendMessage(text);
+
+      if (mounted) {
+        setState(() {
+          _isAiTyping = false;
+          _messages.add({
+            'sender': 'ai',
+            'text': replyText,
+            'time': 'Just now',
+          });
+        });
+        _scrollToBottom();
+      }
     } catch (e) {
-      _handleChatError();
+      if (mounted) {
+        setState(() {
+          _isAiTyping = false;
+          _messages.add({
+            'sender': 'ai',
+            'text':
+                'I am currently unable to process your request. Please check your network connection and try again.',
+            'time': 'Just now',
+          });
+        });
+        _scrollToBottom();
+      }
     }
   }
 
