@@ -331,7 +331,9 @@ class ReportService {
           }
         })
         .handleError((error) {
-          debugPrint('Firestore reports stream error: $error');
+          if (!error.toString().contains('permission-denied')) {
+            debugPrint('Firestore reports stream error: $error');
+          }
           return <ReportModel>[];
         });
   }

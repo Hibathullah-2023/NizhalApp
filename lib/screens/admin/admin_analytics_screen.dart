@@ -96,6 +96,27 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
           minY: 0,
           maxY: (maxCount > 0 ? maxCount + 1 : 5).toDouble(),
           gridData: const FlGridData(show: false),
+          lineTouchData: LineTouchData(
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => Colors.white,
+              tooltipBorder: const BorderSide(
+                color: AppColors.secondary,
+                width: 1.5,
+              ),
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  return LineTooltipItem(
+                    '${spot.y.toInt()} Cases',
+                    const TextStyle(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  );
+                }).toList();
+              },
+            ),
+          ),
           titlesData: FlTitlesData(
             topTitles: const AxisTitles(
               sideTitles: SideTitles(showTitles: false),
@@ -786,6 +807,26 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                             barGroups: _buildBarGroups(priorityBreakdown),
                             borderData: FlBorderData(show: false),
                             gridData: const FlGridData(show: false),
+                            barTouchData: BarTouchData(
+                              touchTooltipData: BarTouchTooltipData(
+                                getTooltipColor: (_) => Colors.white,
+                                tooltipBorder: const BorderSide(
+                                  color: AppColors.secondary,
+                                  width: 1.5,
+                                ),
+                                getTooltipItem:
+                                    (group, groupIndex, rod, rodIndex) {
+                                      return BarTooltipItem(
+                                        '${rod.toY.toInt()} Cases',
+                                        const TextStyle(
+                                          color: AppColors.secondary,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      );
+                                    },
+                              ),
+                            ),
                             titlesData: FlTitlesData(
                               topTitles: const AxisTitles(
                                 sideTitles: SideTitles(showTitles: false),

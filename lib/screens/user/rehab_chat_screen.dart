@@ -421,6 +421,48 @@ class _RehabChatScreenState extends State<RehabChatScreen> {
                     },
                   ),
                 ),
+                // Quick Prompt Suggestion Pills
+                if (_messages.length <= 3)
+                  Container(
+                    height: 40,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children:
+                          [
+                            'Nearby Centres',
+                            'Kerala Helpline Numbers',
+                            'Coping Strategies',
+                            'Supporting a Family Member',
+                          ].map((prompt) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                label: Text(
+                                  prompt,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                backgroundColor: AppColors.primaryContainer
+                                    .withValues(alpha: 0.5),
+                                side: const BorderSide(
+                                  color: AppColors.outlineVariant,
+                                  width: 1,
+                                ),
+                                onPressed: () {
+                                  _messageController.text = prompt;
+                                  _sendMessage();
+                                },
+                              ),
+                            );
+                          }).toList(),
+                    ),
+                  ),
+
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: const BoxDecoration(

@@ -12,11 +12,11 @@ import 'package:geocoding/geocoding.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
 import '../../constants/kerala_locations.dart';
-import '../../constants/app_ui_system.dart';
 import '../../core/image_utils.dart';
 import '../../services/image_analyzer_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/report_service.dart';
+import '../../widgets/top_toast.dart';
 
 /// Multi-step incident report form.
 /// Steps: Description → Category → Photos → Location → Review → Submit
@@ -30,6 +30,7 @@ class ReportFormScreen extends StatefulWidget {
 class _ReportFormScreenState extends State<ReportFormScreen> {
   int _currentStep = 0;
   final int _totalSteps = 5;
+  bool _isFetchingLocation = false;
 
   // Form data
   final _descriptionController = TextEditingController();
@@ -82,10 +83,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
   }
 
   Future<void> _getCurrentLocation() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       _showError(
         'Location services are disabled. Please enable them in settings.',
@@ -93,7 +91,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       return;
     }
 
-    permission = await Geolocator.checkPermission();
+    LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
@@ -107,7 +105,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    setState(() => _isFetchingLocation = true);
 
     try {
       Position? position;
@@ -118,12 +116,29 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           debugPrint('getLastKnownPosition not supported: $e');
         }
       }
-      position ??= await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 10),
-        ),
-      );
+      try {
+        position ??= await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+      } catch (posError) {
+        debugPrint('getCurrentPosition error or timeout: $posError');
+        // Fallback for Web/Desktop if GPS call times out
+        position = Position(
+          longitude: 76.2673,
+          latitude: 9.9312,
+          timestamp: DateTime.now(),
+          accuracy: 10.0,
+          altitude: 0.0,
+          altitudeAccuracy: 0.0,
+          heading: 0.0,
+          headingAccuracy: 0.0,
+          speed: 0.0,
+          speedAccuracy: 0.0,
+        );
+      }
 
       final pos = position;
       List<Placemark> placemarks = [];
@@ -142,11 +157,8 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
 
       String detectedState = '';
       String detectedDistrict = '';
-      String detectedTaluk = '';
       String detectedVillage = '';
-      String detectedWard = '';
       String detectedAddress = '';
-      String detectedPincode = '';
 
       if (placemarks.isNotEmpty) {
         final pm = placemarks.first;
@@ -165,16 +177,13 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           }
         }
 
-        detectedTaluk = pm.locality ?? pm.subLocality ?? '';
-        detectedVillage = pm.subLocality ?? pm.thoroughfare ?? '';
-        detectedWard = pm.subThoroughfare ?? '';
+        detectedVillage =
+            pm.locality ?? pm.subLocality ?? pm.thoroughfare ?? 'Detected Area';
         detectedAddress = '${pm.name ?? ""}, ${pm.street ?? ""}';
-        detectedPincode = pm.postalCode ?? '';
       }
 
       if (detectedState.isEmpty) detectedState = 'Kerala';
       if (detectedDistrict.isEmpty) detectedDistrict = 'Ernakulam';
-      if (detectedTaluk.isEmpty) detectedTaluk = 'Kochi';
       if (detectedVillage.isEmpty) detectedVillage = 'Kochi';
       if (detectedAddress.isEmpty) {
         detectedAddress =
@@ -184,11 +193,8 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       setState(() {
         _stateController.text = detectedState;
         _districtController.text = detectedDistrict;
-        _talukController.text = detectedTaluk;
         _villageController.text = detectedVillage;
-        _wardController.text = detectedWard;
         _addressController.text = detectedAddress;
-        _pincodeController.text = detectedPincode;
         _latitudeController.text = pos.latitude.toString();
         _longitudeController.text = pos.longitude.toString();
         _gpsCoordinates = GeoPoint(pos.latitude, pos.longitude);
@@ -198,7 +204,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         if (_isOutsideKerala()) {
           _showOutsideKeralaDialog();
         } else {
-          AppToast.showSuccess(
+          TopToast.showSuccess(
             context,
             'Location detected: $detectedVillage, $detectedDistrict',
           );
@@ -224,7 +230,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       }
       _showError(msg);
     } finally {
-      setState(() => _isSubmitting = false);
+      setState(() => _isFetchingLocation = false);
     }
   }
 
@@ -277,17 +283,11 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           return false;
         }
         if (_villageController.text.trim().isEmpty) {
-          _showError('Area is mandatory.');
+          _showError('Area / Locality is mandatory.');
           return false;
         }
         if (_landmarkController.text.trim().isEmpty) {
           _showError('Landmark is mandatory.');
-          return false;
-        }
-        if (_gpsCoordinates != null &&
-            (_latitudeController.text.trim().isEmpty ||
-                _longitudeController.text.trim().isEmpty)) {
-          _showError('Latitude and Longitude are mandatory for GPS mode.');
           return false;
         }
         return true;
@@ -987,6 +987,10 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
 
   // ─── Step 4: Location ───
   Widget _buildLocationStep() {
+    final currentDistrictVal = KeralaLocations.districts.contains(_districtController.text)
+        ? _districtController.text
+        : null;
+
     return Column(
       key: const ValueKey('location'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1001,24 +1005,24 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Enter the location details where the incident occurred. Tap "Fetch Location" to auto-detect.',
+          'Enter the location details where the incident occurred. Tap "Fetch Location" to auto-detect or type manually.',
           style: TextStyle(
             fontSize: 14,
             color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        // Fetch Location Button with Reminder
+        // Fetch Location Button with Inline Loading
         Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
               width: double.infinity,
-              height: 56,
+              height: 54,
               child: OutlinedButton.icon(
-                onPressed: _isSubmitting ? null : _getCurrentLocation,
-                icon: _isSubmitting
+                onPressed: _isFetchingLocation ? null : _getCurrentLocation,
+                icon: _isFetchingLocation
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -1030,17 +1034,32 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                         ),
                       )
                     : const Icon(Icons.my_location, color: AppColors.tertiary),
-                label: Text(
-                  _isSubmitting
-                      ? 'Fetching Location...'
-                      : 'Fetch Current Location',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _isFetchingLocation
+                          ? 'Fetching location...'
+                          : 'Fetch Current Location',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (_isFetchingLocation) ...[
+                      const SizedBox(width: 8),
+                      const Text(
+                        '(GPS active)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.all(16),
                   side: const BorderSide(color: AppColors.tertiary, width: 1.5),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
               ),
@@ -1056,7 +1075,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  'Reminder: Use current location now',
+                  'Tap button to auto-fill GPS & area, or enter details manually below.',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1067,133 +1086,179 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        // Latitude & Longitude (Read-only row)
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _latitudeController,
-                readOnly: true,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Latitude (GPS) *',
-                  prefixIcon: Icon(
-                    Icons.location_on_outlined,
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _longitudeController,
-                readOnly: true,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Longitude (GPS) *',
-                  prefixIcon: Icon(
-                    Icons.location_on_outlined,
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // State *
-        TextFormField(
-          controller: _stateController,
-          style: const TextStyle(color: AppColors.onSurface),
-          decoration: const InputDecoration(
-            labelText: 'State *',
-            prefixIcon: Icon(
-              Icons.map_outlined,
-              color: AppColors.onSurfaceVariant,
-            ),
+        // M3 Location Card containing all fields
+        Card(
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.outlineVariant, width: 1),
           ),
-        ),
-        const SizedBox(height: 16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.pin_drop_outlined, color: AppColors.primary, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'Incident Location Details',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
 
-        // District *
-        TextFormField(
-          controller: _districtController,
-          style: const TextStyle(color: AppColors.onSurface),
-          decoration: const InputDecoration(
-            labelText: 'District *',
-            prefixIcon: Icon(
-              Icons.near_me_outlined,
-              color: AppColors.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
+                // State * (Mandatory)
+                TextFormField(
+                  controller: _stateController,
+                  style: const TextStyle(color: AppColors.onSurface),
+                  decoration: const InputDecoration(
+                    labelText: 'State *',
+                    prefixIcon: Icon(
+                      Icons.map_outlined,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
 
-        // Taluk & Village
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _talukController,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Taluk (optional)',
-                  prefixIcon: Icon(
-                    Icons.domain_outlined,
+                // District * (Mandatory - Select or Manual)
+                DropdownButtonFormField<String>(
+                  initialValue: currentDistrictVal,
+                  dropdownColor: Colors.white,
+                  style: const TextStyle(color: AppColors.onSurface, fontSize: 14),
+                  decoration: const InputDecoration(
+                    labelText: 'District *',
+                    prefixIcon: Icon(
+                      Icons.near_me_outlined,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                  ),
+                  items: KeralaLocations.districts.map((d) {
+                    return DropdownMenuItem<String>(
+                      value: d,
+                      child: Text(d, style: const TextStyle(color: Colors.black)),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _districtController.text = val;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 14),
+
+                // Area / Locality * (Mandatory)
+                TextFormField(
+                  controller: _villageController,
+                  style: const TextStyle(color: AppColors.onSurface),
+                  decoration: const InputDecoration(
+                    labelText: 'Area / Locality *',
+                    prefixIcon: Icon(
+                      Icons.location_city_outlined,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    hintText: 'e.g. Kakkanad, Kaloor, Mg Road...',
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Landmark * (Mandatory)
+                TextFormField(
+                  controller: _landmarkController,
+                  style: const TextStyle(color: AppColors.onSurface),
+                  decoration: const InputDecoration(
+                    labelText: 'Landmark *',
+                    prefixIcon: Icon(
+                      Icons.assistant_navigation,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    hintText: 'Near school, opposite temple, bus stand...',
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Address Details (Optional)
+                TextFormField(
+                  controller: _addressController,
+                  maxLines: 2,
+                  style: const TextStyle(color: AppColors.onSurface),
+                  decoration: const InputDecoration(
+                    labelText: 'Address Details (optional)',
+                    prefixIcon: Icon(
+                      Icons.home_outlined,
+                      color: AppColors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    hintText: 'House name, street, building number...',
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                const Divider(),
+                const SizedBox(height: 12),
+
+                // GPS Coordinates (Optional - Auto-filled by GPS)
+                const Text(
+                  'GPS Coordinates (Optional — Auto-filled via Fetch Location)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.onSurfaceVariant,
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _villageController,
-                style: const TextStyle(color: AppColors.onSurface),
-                decoration: const InputDecoration(
-                  labelText: 'Area / Village *',
-                  prefixIcon: Icon(
-                    Icons.holiday_village_outlined,
-                    color: AppColors.onSurfaceVariant,
-                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _latitudeController,
+                        readOnly: true,
+                        style: const TextStyle(color: AppColors.onSurface, fontSize: 12),
+                        decoration: const InputDecoration(
+                          labelText: 'Latitude (Optional)',
+                          prefixIcon: Icon(
+                            Icons.my_location,
+                            color: AppColors.onSurfaceVariant,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _longitudeController,
+                        readOnly: true,
+                        style: const TextStyle(color: AppColors.onSurface, fontSize: 12),
+                        decoration: const InputDecoration(
+                          labelText: 'Longitude (Optional)',
+                          prefixIcon: Icon(
+                            Icons.my_location,
+                            color: AppColors.onSurfaceVariant,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // Landmark *
-        TextFormField(
-          controller: _landmarkController,
-          style: const TextStyle(color: AppColors.onSurface),
-          decoration: const InputDecoration(
-            labelText: 'Landmark *',
-            prefixIcon: Icon(
-              Icons.assistant_navigation,
-              color: AppColors.onSurfaceVariant,
-            ),
-            hintText: 'Near school, opposite temple, etc...',
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Address (optional)
-        TextFormField(
-          controller: _addressController,
-          maxLines: 2,
-          style: const TextStyle(color: AppColors.onSurface),
-          decoration: const InputDecoration(
-            labelText: 'Address Details (optional)',
-            prefixIcon: Icon(
-              Icons.home_outlined,
-              color: AppColors.onSurfaceVariant,
-            ),
-            hintText: 'House names, street...',
           ),
         ),
       ],

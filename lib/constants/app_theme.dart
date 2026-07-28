@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Nizhal Design System — Theme Configuration
+/// Nizhal Design System — Material 3 Theme Configuration
+/// Configured with GoogleFonts Inter for optimal readability and accessibility for senior citizens.
 class AppTheme {
   AppTheme._();
 
   static ThemeData get darkTheme {
+    final baseTextTheme = GoogleFonts.interTextTheme();
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      fontFamily: 'sans-serif',
-      fontFamilyFallback: const ['sans-serif', 'Arial'],
+      fontFamily: GoogleFonts.inter().fontFamily,
 
       // ─── Color Scheme ───
       colorScheme: const ColorScheme.light(
@@ -45,27 +48,26 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
 
       // ─── AppBar ───
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 20,
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           color: AppColors.primary,
           height: 1.4,
         ),
-        iconTheme: IconThemeData(color: AppColors.primary),
+        iconTheme: const IconThemeData(color: AppColors.primary),
       ),
 
       // ─── Bottom Navigation ───
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: AppColors.surface,
         selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.outline,
+        unselectedItemColor: AppColors.onSurfaceVariant,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
         showUnselectedLabels: true,
@@ -75,9 +77,10 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: 1.5,
+        shadowColor: Colors.black.withValues(alpha: 0.05),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: AppColors.outlineVariant, width: 1),
         ),
       ),
@@ -86,19 +89,24 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceDim,
-        hintStyle: const TextStyle(
-          fontFamily: 'sans-serif',
-          color: AppColors.outline,
-          fontSize: 16,
+        hintStyle: GoogleFonts.inter(
+          color: AppColors.onSurfaceVariant,
+          fontSize: 14,
         ),
-        contentPadding: const EdgeInsets.all(16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(
+            color: AppColors.outlineVariant,
+            width: 1,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -119,16 +127,17 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: AppColors.onPrimary,
-          elevation: 0,
+          elevation: 2,
+          shadowColor: AppColors.primary.withValues(alpha: 0.25),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          minimumSize: const Size(0, 50), // Touch target size >= 48px
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(
-            fontFamily: 'sans-serif',
-            fontSize: 14,
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.8,
+            letterSpacing: 0.5,
           ),
         ),
       ),
@@ -138,13 +147,13 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.onSurface,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          minimumSize: const Size(0, 50), // Touch target size >= 48px
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
-          side: const BorderSide(color: AppColors.outlineVariant),
-          textStyle: const TextStyle(
-            fontFamily: 'sans-serif',
-            fontSize: 14,
+          side: const BorderSide(color: AppColors.outlineVariant, width: 1.2),
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -154,9 +163,9 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
-          textStyle: const TextStyle(
-            fontFamily: 'sans-serif',
-            fontSize: 14,
+          minimumSize: const Size(0, 48),
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -176,36 +185,17 @@ class AppTheme {
         space: 0,
       ),
 
-      // ─── Snackbar ───
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: Colors.white,
-        contentTextStyle: const TextStyle(
-          fontFamily: 'sans-serif',
-          color: AppColors.error,
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-        ),
-        actionTextColor: AppColors.error,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: AppColors.error, width: 1.5),
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-
       // ─── Dialog ───
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: const TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 20,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titleTextStyle: GoogleFonts.inter(
+          fontSize: 18,
           fontWeight: FontWeight.w600,
           color: AppColors.onSurface,
         ),
-        contentTextStyle: const TextStyle(
-          fontFamily: 'sans-serif',
+        contentTextStyle: GoogleFonts.inter(
           fontSize: 14,
           color: AppColors.onSurfaceVariant,
         ),
@@ -214,108 +204,81 @@ class AppTheme {
       // ─── Chip ───
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surfaceDim,
-        selectedColor: AppColors.primary.withValues(alpha: 0.2),
-        labelStyle: const TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 12,
+        selectedColor: AppColors.primaryContainer,
+        labelStyle: GoogleFonts.inter(
+          fontSize: 13,
           fontWeight: FontWeight.w500,
           color: AppColors.onSurface,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        side: const BorderSide(color: AppColors.outlineVariant, width: 0.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        side: const BorderSide(color: AppColors.outlineVariant, width: 0.8),
       ),
 
       // ─── Text Theme ───
-      textTheme: const TextTheme(
-        // Headlines
-        headlineLarge: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 32,
+      textTheme: baseTextTheme.copyWith(
+        headlineLarge: GoogleFonts.inter(
+          fontSize: 28,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.32,
-          height: 1.25,
+          letterSpacing: -0.3,
           color: AppColors.onSurface,
         ),
-        headlineMedium: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 24,
+        headlineMedium: GoogleFonts.inter(
+          fontSize: 22,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.24,
-          height: 1.33,
+          letterSpacing: -0.2,
           color: AppColors.onSurface,
         ),
-        headlineSmall: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 20,
+        headlineSmall: GoogleFonts.inter(
+          fontSize: 18,
           fontWeight: FontWeight.w600,
+          color: AppColors.onSurface,
+        ),
+        titleLarge: GoogleFonts.inter(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppColors.onSurface,
+        ),
+        titleMedium: GoogleFonts.inter(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: AppColors.onSurface,
+        ),
+        titleSmall: GoogleFonts.inter(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.onSurface,
+        ),
+        bodyLarge: GoogleFonts.inter(
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          height: 1.5,
+          color: AppColors.onSurface,
+        ),
+        bodyMedium: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          height: 1.5,
+          color: AppColors.onSurface,
+        ),
+        bodySmall: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
           height: 1.4,
-          color: AppColors.onSurface,
-        ),
-        // Title
-        titleLarge: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          height: 1.56,
-          color: AppColors.onSurface,
-        ),
-        titleMedium: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          height: 1.5,
-          color: AppColors.onSurface,
-        ),
-        titleSmall: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          height: 1.43,
-          color: AppColors.onSurface,
-        ),
-        // Body
-        bodyLarge: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 18,
-          fontWeight: FontWeight.w400,
-          height: 1.56,
-          color: AppColors.onSurface,
-        ),
-        bodyMedium: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 16,
-          fontWeight: FontWeight.w400,
-          height: 1.5,
-          color: AppColors.onSurface,
-        ),
-        bodySmall: TextStyle(
-          fontFamily: 'sans-serif',
-          fontSize: 14,
-          fontWeight: FontWeight.w400,
-          height: 1.43,
           color: AppColors.onSurfaceVariant,
         ),
-        // Labels
-        labelLarge: TextStyle(
-          fontFamily: 'sans-serif',
+        labelLarge: GoogleFonts.inter(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          height: 1.43,
           color: AppColors.onSurface,
         ),
-        labelMedium: TextStyle(
-          fontFamily: 'sans-serif',
+        labelMedium: GoogleFonts.inter(
           fontSize: 12,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.6,
-          height: 1.33,
+          fontWeight: FontWeight.w500,
           color: AppColors.onSurface,
         ),
-        labelSmall: TextStyle(
-          fontFamily: 'sans-serif',
+        labelSmall: GoogleFonts.inter(
           fontSize: 11,
           fontWeight: FontWeight.w500,
-          height: 1.27,
           color: AppColors.onSurfaceVariant,
         ),
       ),

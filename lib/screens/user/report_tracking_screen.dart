@@ -506,67 +506,163 @@ class _TimelineEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? AppColors.secondary : AppColors.onSurfaceVariant;
+    final isCompleted = !isActive;
+    final primaryColor = isActive
+        ? AppColors.primary
+        : (isCompleted ? AppColors.secondary : AppColors.outline);
+    final iconData = isActive
+        ? Icons.radio_button_checked_rounded
+        : (isCompleted
+              ? Icons.check_circle_rounded
+              : Icons.radio_button_unchecked_rounded);
 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Step Node Icon & Connecting Line
           Column(
             children: [
               Container(
-                width: 12,
-                height: 12,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isActive ? color : Colors.transparent,
-                  border: Border.all(color: color, width: 2),
+                  color: isActive
+                      ? AppColors.primary
+                      : (isCompleted
+                            ? AppColors.secondary.withValues(alpha: 0.15)
+                            : AppColors.surfaceDim),
+                  border: Border.all(
+                    color: primaryColor,
+                    width: isActive ? 2 : 1.5,
+                  ),
+                ),
+                child: Icon(
+                  iconData,
+                  size: 16,
+                  color: isActive ? Colors.white : primaryColor,
                 ),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
-                    width: 2,
-                    color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                    width: 3,
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isCompleted
+                          ? AppColors.secondary.withValues(alpha: 0.4)
+                          : AppColors.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
             ],
           ),
           const SizedBox(width: 16),
+          // Step Content Card
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _statusLabel(status),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: isActive
-                          ? AppColors.onSurface
-                          : AppColors.onSurfaceVariant,
-                    ),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? AppColors.surfaceContainerLow
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isActive
+                        ? AppColors.primary.withValues(alpha: 0.3)
+                        : AppColors.outlineVariant,
+                    width: isActive ? 1.5 : 1,
                   ),
-                  if (note != null && note!.isNotEmpty)
-                    Text(
-                      note!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.onSurfaceVariant.withValues(
-                          alpha: 0.7,
+                  boxShadow: isActive
+                      ? [
+                          BoxShadow(
+                            color: AppColors.primary.withValues(alpha: 0.06),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : [],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _statusLabel(status),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: isActive
+                                ? AppColors.primary
+                                : AppColors.onSurface,
+                          ),
+                        ),
+                        if (isActive)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryContainer,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'CURRENT STAGE',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (note != null && note!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        note!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: AppColors.onSurfaceVariant,
                         ),
                       ),
+                    ],
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 13,
+                          color: AppColors.onSurfaceVariant.withValues(
+                            alpha: 0.7,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${timestamp.day}/${timestamp.month}/${timestamp.year} at ${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.onSurfaceVariant.withValues(
+                              alpha: 0.7,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  Text(
-                    '${timestamp.day}/${timestamp.month}/${timestamp.year} ${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -197,16 +197,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _statusFilter,
-                            dropdownColor: AppColors.surfaceContainerHigh,
+                            dropdownColor: Colors.white,
                             style: const TextStyle(
-                              color: AppColors.onSurface,
+                              color: Colors.black,
                               fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                             decoration: const InputDecoration(
                               labelText: 'Status',
                               labelStyle: TextStyle(
-                                color: AppColors.onSurfaceVariant,
+                                color: Colors.black87,
                                 fontSize: 11,
+                                fontWeight: FontWeight.bold,
                               ),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -219,7 +221,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 child: Text(
                                   'All Status',
                                   style: TextStyle(
-                                    color: AppColors.onSurfaceVariant,
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -228,7 +231,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: s,
                                   child: Text(
                                     s.replaceAll('_', ' ').toUpperCase(),
-                                    style: const TextStyle(color: AppColors.onSurface),
+                                    style: const TextStyle(color: Colors.black),
                                   ),
                                 );
                               }),
@@ -244,16 +247,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _priorityFilter,
-                            dropdownColor: AppColors.surfaceContainerHigh,
+                            dropdownColor: Colors.white,
                             style: const TextStyle(
-                              color: AppColors.onSurface,
+                              color: Colors.black,
                               fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                             decoration: const InputDecoration(
                               labelText: 'Priority',
                               labelStyle: TextStyle(
-                                color: AppColors.onSurfaceVariant,
+                                color: Colors.black87,
                                 fontSize: 11,
+                                fontWeight: FontWeight.bold,
                               ),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -266,7 +271,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 child: Text(
                                   'All Priority',
                                   style: TextStyle(
-                                    color: AppColors.onSurfaceVariant,
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -275,7 +281,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: p,
                                   child: Text(
                                     p.toUpperCase(),
-                                    style: const TextStyle(color: AppColors.onSurface),
+                                    style: const TextStyle(color: Colors.black),
                                   ),
                                 );
                               }),
@@ -295,16 +301,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _categoryFilter,
-                            dropdownColor: AppColors.surfaceContainerHigh,
+                            dropdownColor: Colors.white,
                             style: const TextStyle(
-                              color: AppColors.onSurface,
+                              color: Colors.black,
                               fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                             decoration: const InputDecoration(
                               labelText: 'Category',
                               labelStyle: TextStyle(
-                                color: AppColors.onSurfaceVariant,
+                                color: Colors.black87,
                                 fontSize: 11,
+                                fontWeight: FontWeight.bold,
                               ),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -317,7 +325,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 child: Text(
                                   'All Category',
                                   style: TextStyle(
-                                    color: AppColors.onSurfaceVariant,
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -326,7 +335,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: c,
                                   child: Text(
                                     AppConstants.categoryLabels[c] ?? c,
-                                    style: const TextStyle(color: AppColors.onSurface),
+                                    style: const TextStyle(color: Colors.black),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 );
@@ -343,16 +352,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _districtFilter,
-                            dropdownColor: AppColors.surfaceContainerHigh,
+                            dropdownColor: Colors.white,
                             style: const TextStyle(
-                              color: AppColors.onSurface,
+                              color: Colors.black,
                               fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                             decoration: const InputDecoration(
                               labelText: 'District',
                               labelStyle: TextStyle(
-                                color: AppColors.onSurfaceVariant,
+                                color: Colors.black87,
                                 fontSize: 11,
+                                fontWeight: FontWeight.bold,
                               ),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -365,7 +376,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 child: Text(
                                   'All Districts',
                                   style: TextStyle(
-                                    color: AppColors.onSurfaceVariant,
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -374,8 +386,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                   value: d,
                                   child: Text(
                                     d,
-                                    style: const TextStyle(color: AppColors.onSurface),
-                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.black),
                                   ),
                                 );
                               }),
